@@ -617,9 +617,11 @@ export default class CiDash extends View {
           .bg(active ? t.hover : t.raised).text_color(t.dim).child(String(count))));
     };
     const artifactCount = this.art.groups.reduce((sum, g) => sum + g.artifacts.length, 0);
+    const inRun = this.tab === "runs" && Boolean(this.detail);
     return v_flex().flex_none()
       .child(h_flex().h(42).flex_none().px(14).gap(4).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().flex_none().child("CI runs"))
+        .when(inRun, (e) => e.pl(8))
+        .child(inRun ? this.backButton(t) : div().font_semibold().flex_none().child("CI runs"))
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(this.repo ? this.repo.slug : ""))
         .when(onArtifacts, (e) => e.child(div().id("folder").size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(this.root ? t.dim : t.border)
           .when(Boolean(this.root), (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => this.openArtifactsFolder(cx)))
@@ -629,6 +631,16 @@ export default class CiDash extends View {
         .child(tab("runs", "Runs", this.runsLoaded ? this.shownRuns().length : null))
         .child(tab("dispatch", "Dispatch", this.dsp.loaded ? this.dsp.workflows.length : null))
         .child(tab("artifacts", "Artifacts", this.art.loaded ? artifactCount : null)));
+  }
+
+  // Inside a run: back to the list, at the top where the title is, drawn like the PRs panel's
+  // back button, a borderless chevron and a dim label (the user's ask, 2026-11-10).
+  backButton(t) {
+    return h_flex().id("back").px(6).h(26).gap(2).flex_none().items_center().rounded(6).cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { this.detail = null; this.confirming = null; cx.notify(); })
+      .child(svg(icon("back")).size(14).flex_none().text_color(t.muted))
+      .child(div().text_color(t.muted).child("Runs"));
   }
 
   message(t, title, detail) {
@@ -870,7 +882,6 @@ export default class CiDash extends View {
     const confirm = asking === "cancel" ? !st.done : asking === "rerun" ? st.done : false;
     return v_flex().flex_1().min_h(0)
       .child(h_flex().flex_none().px(12).py(8).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(this.button("back", "‹ Runs", (cx) => { this.detail = null; this.confirming = null; cx.notify(); }, t))
         .child(div().flex_1())
         .child(this.button("web", "Open", (cx) => this.openWeb(cx), t))
         .when(canInvestigate(run, d.jobs), (e) => e.child(this.button("investigate",

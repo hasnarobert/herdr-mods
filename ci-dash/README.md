@@ -10,7 +10,8 @@ cause and fixes it.
 
 **Status** — from [cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)' ci-dash
 (MIT, see `THIRD_PARTY_NOTICES.md`), with local changes made in November 2026. Captured 2026-11-10
-(herdr-app 0.1.13, gh 2.103.3). No tests. Not yet installed on a fresh machine from this repo.
+(herdr-app 0.1.13, gh 2.103.3); its 2 tests pass. Not yet installed on a fresh machine from this
+repo.
 
 **Depends on** — `gh`, logged in; `git` (Investigate's worktree); `app-settings/` (Herdr must
 know `claude-<work>`).
@@ -24,6 +25,9 @@ The local changes (all in the header of `mod/main.js`):
 - **It asks GitHub only while it shows**: hidden in the stack, its timer does nothing, and it
   catches up once when shown again. No notifications from a hidden panel.
 - **Cancel and Rerun ask first** ("Cancel run #N?").
+- **Back from a run like the PRs panel** (2026-11-10): inside a run, a borderless chevron
+  "Runs" sits at the top-left where the title is (the same look as PR Flow's "List"). The
+  repository, refresh, tabs and the run's buttons all stay.
 - **Filters asked of GitHub**, not picked from the latest 30 runs, kept per repository in
   shared `ci-dash.filters`.
 - **The Spaces cards open it filtered to an agent's branch** (shared `ci-dash.open`).
@@ -42,6 +46,7 @@ The local changes (all in the header of `mod/main.js`):
 
 ```bash
 H=~/.config/herdr-app
+cd $H/mods/ci-dash && node --test --test-reporter=spec test/*.test.js   # 2 pass (the run view, with Herdr stand-ins)
 herdr-app check $H/mods/ci-dash
 grep -n 'WORK_ORG =' $H/mods/ci-dash/investigate.js      # the real organisation, no <placeholder>
 gh auth status
@@ -49,8 +54,8 @@ herdr-app status | grep errors                           # errors: []
 ```
 
 By eye (after `layout/` and `tabs-run/`): the CI button opens the runs of the focused
-repository, with the Branch / Workflow / Status / More filters. Don't cancel, rerun, dispatch
-or investigate to test it.
+repository, with the Branch / Workflow / Status / More filters; a run shows "‹ Runs" at the
+top-left. Don't cancel, rerun, dispatch or investigate to test it.
 
 ## Gotchas
 
