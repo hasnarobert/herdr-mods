@@ -34,6 +34,12 @@ This is a local-only build of [herdr-annotator](https://github.com/jakub-tucek/h
   general-note editor at the start of that task ("TextareaState.new(…) cannot run during
   render"). `tests/panel-harness.mjs` now behaves like Herdr in both respects.
 - The base list leaves out a remote's HEAD alias, which newer Git prints as plain `origin`.
+- **The full review shows the panel's comparison** (2026-11-10, the user's ask). ↗ opens it in
+  the panel's mode and base (Last commit stays Last commit, Branch stays Branch), instead of the
+  mode last used in a full tab; on a full review that is already open, ↗ switches it. Each full
+  review keeps its comparison in its `annotator.fullTabs` entry (`comparison: {mode, base,
+  explicit, at}`), so a reload or restart shows the last one it showed. The saved full-review
+  preference (`annotator.fullPreferences.mode`) only applies to a full review with neither.
 - **Ask from the comment box.** The comment box switches between Comment and Ask: in Ask, the
   text is a question about the selected lines (or the file's diff) sent to the idle agent, and
   nothing is saved. An agent herdr-core reports as "done" (finished its turn) counts as idle.

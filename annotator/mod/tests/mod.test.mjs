@@ -1814,3 +1814,63 @@ for (const full of [false, true]) test(`${full ? "full" : "sidebar"}: switching 
   assert.equal(rows(), comment);
 });
 
+
+// The panel's ↗ opens the full review in the panel's own comparison (the user's ask, 2026-11-10):
+// Last commit stays Last commit, Branch stays Branch with the same base.
+test("a full review opened from the panel starts in the panel's comparison, not the one last used in a full tab", async () => {
+  const key = JSON.stringify([null, "/checkout"]);
+  for (const [comparison, explicit, want] of [
+    [{ mode: "last_commit", base: null }, false, { mode: "last_commit", base: null }],
+    [{ mode: "uncommitted", base: null }, false, { mode: "uncommitted", base: null }],
+    [{ mode: "branch", base: "origin/feature" }, true, { mode: "branch", base: "origin/feature" }],
+    [{ mode: "branch", base: "develop" }, false, { mode: "branch", base: null }],
+  ]) {
+    const h = harness();
+    h.state.shared["annotator.fullPreferences"] = { mode: comparison.mode === "branch" ? "last_commit" : "branch" };
+    h.state.shared["annotator.baseRefs"] = { [key]: { base: "origin/pinned", explicit: true } };
+    h.state.props = { presentation: "full", scope: { repo: "/checkout", machine: null, comparison }, base_explicit: explicit };
+    h.mod.init({}, h.cx); await h.drain();
+    assert.deepEqual(h.requests[0].scope.comparison, want, `opened with ${JSON.stringify(comparison)}`);
+  }
+});
+
+test("↗ on an open full review switches it to the panel's comparison, and a reload keeps the last one shown", async () => {
+  const shared = {};
+  const echo = h => async request => {
+    const data = h.snapshot();
+    if (request.op === "snapshot") data.snapshot.scope.comparison = { mode: request.scope.comparison.mode, base: request.scope.comparison.base ?? (request.scope.comparison.mode === "branch" ? "develop" : null) };
+    return { code: 0, stdout: JSON.stringify({ ok: true, data }) };
+  };
+  const panel = harness(); panel.state.shared = shared; panel.state.reply = echo(panel);
+  panel.mod.init({}, panel.cx); await panel.drain();
+  panel.mod.changeComparison("last_commit", null, panel.cx); await panel.drain();
+  panel.mod.openFull(panel.cx); await panel.drain();
+  const opened = panel.state.commands.find(c => c.name === "tab.new").args.props;
+  // Herdr now shows the new tab; the full review starts in Last commit.
+  panel.state.reviewTabs = [{ id: "review-tab" }]; panel.state.reviewPanes = [{ tab: "review-tab", pane: "review-pane", mod: "annotator" }];
+  const fullTab = () => {
+    const h = harness(); h.state.shared = shared; h.state.reply = echo(h); h.state.props = opened;
+    h.state.reviewTabs = [{ id: "review-tab" }];
+    return h;
+  };
+  const full = fullTab(); full.mod.init({}, full.cx); await full.drain();
+  assert.equal(full.requests[0].scope.comparison.mode, "last_commit");
+  // Back in the panel: Branch, then ↗ again. It goes to the open tab, which follows.
+  panel.mod.changeComparison("branch", null, panel.cx); await panel.drain();
+  panel.mod.openFull(panel.cx); await panel.drain();
+  assert.equal(panel.state.commands.filter(c => c.name === "tab.new").length, 1, "no second tab");
+  assert.equal(panel.state.commands.at(-1).name, "pane.focus");
+  full.mod.queueSidebarSync(["/app-home/shared.json"], full.cx); full.state.timers.at(-1).fire(); await full.drain();
+  assert.equal(full.mod.mode, "branch");
+  assert.deepEqual(full.requests.at(-1).scope.comparison, { mode: "branch", base: null });
+  // A reload (or a Herdr restart) brings back what the tab showed last, not what it opened with.
+  const reloaded = fullTab(); reloaded.mod.init({}, reloaded.cx); await reloaded.drain();
+  assert.equal(reloaded.requests[0].scope.comparison.mode, "branch");
+  // A choice made in the full tab itself is kept the same way.
+  reloaded.mod.changeComparison("uncommitted", null, reloaded.cx); await reloaded.drain();
+  const again = fullTab(); again.mod.init({}, again.cx); await again.drain();
+  assert.equal(again.requests[0].scope.comparison.mode, "uncommitted");
+  // Nothing new from the panel: a watcher event changes nothing.
+  again.mod.queueSidebarSync(["/app-home/shared.json"], again.cx); again.state.timers.at(-1).fire(); await again.drain();
+  assert.equal(again.mod.mode, "uncommitted");
+});

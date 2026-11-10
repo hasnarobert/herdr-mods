@@ -160,3 +160,27 @@ test("liveReviewTabs keeps only the review tabs that still exist, on any machine
   assert.deepEqual(liveReviewTabs(reviews, spaces), { a: { space: "s1" }, "vps/b": { space: "vps/s2" } });
   assert.deepEqual(liveReviewTabs({}, [{ id: "s1" }]), {});
 });
+
+test("a full review finds its own registry entry by space, source tab and checkout", async () => {
+  const { ownReviewTab } = await import("../review.js");
+  const reviews = {
+    other: { sourceTab: "tab2", space: "space1", scope: { repo: "/checkout", machine: null } },
+    elsewhere: { sourceTab: "tab1", space: "space1", scope: { repo: "/another", machine: null } },
+    mine: { sourceTab: "tab1", space: "space1", scope: { repo: "/checkout", machine: null }, comparison: { mode: "branch", base: null, explicit: false, at: 5 } },
+  };
+  const props = { space: "space1", tab: "tab1", scope: { repo: "/checkout", machine: null } };
+  assert.deepEqual(ownReviewTab(reviews, props), ["mine", reviews.mine]);
+  assert.equal(ownReviewTab(reviews, { ...props, tab: "tab9" }), null);
+  assert.equal(ownReviewTab({}, props), null);
+});
+
+test("the comparison a full review opens with comes from the panel's props; stamps only grow", async () => {
+  const { openedComparison, comparisonStamp } = await import("../review.js");
+  assert.deepEqual(openedComparison({ scope: { comparison: { mode: "last_commit", base: null } } }), { mode: "last_commit", base: null, explicit: false });
+  assert.deepEqual(openedComparison({ scope: { comparison: { mode: "branch", base: "origin/x" } }, base_explicit: true }), { mode: "branch", base: "origin/x", explicit: true });
+  assert.equal(openedComparison({ scope: { repo: "/checkout" } }), null, "no comparison: the saved preference decides");
+  assert.equal(openedComparison({ scope: { comparison: { mode: "bogus" } } }), null);
+  assert.equal(comparisonStamp(null, 100), 100);
+  assert.equal(comparisonStamp({ at: 100 }, 100), 101, "two writes in one millisecond still order");
+  assert.equal(comparisonStamp({ at: 50 }, 100), 100);
+});

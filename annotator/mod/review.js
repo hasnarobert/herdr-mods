@@ -276,6 +276,36 @@ export function liveReviewTabs(reviews, spaceList) {
   return Object.fromEntries(Object.entries(reviews).filter(([tab]) => live.has(tab)));
 }
 
+// A full review shows the comparison the panel showed when ↗ was pressed (the user's ask,
+// 2026-11-10): its props carry the panel's snapshot scope, whose comparison is the panel's mode
+// and base. null when they carry none; the saved full-review preference decides then.
+const COMPARISONS = ["uncommitted", "last_commit", "branch"];
+export function openedComparison(props) {
+  const comparison = props?.scope?.comparison;
+  if (!COMPARISONS.includes(comparison?.mode)) return null;
+  const base = comparison.base ?? null;
+  return { mode: comparison.mode, base, explicit: props.base_explicit ?? Boolean(base) };
+}
+
+// The registry entry of the full review with these props: one per space, source tab and
+// checkout, as existingReviewTab finds it from the panel's side. [tab, entry] or null. The entry's
+// `comparison` ({ mode, base, explicit, at }) is what the review shows, or was asked to show by
+// the panel's ↗; it outlives a reload of the mod.
+export function ownReviewTab(reviews, props) {
+  const scope = props?.scope ?? {};
+  for (const [tab, review] of Object.entries(reviews ?? {})) {
+    if (review.space !== props?.space || review.sourceTab !== props?.tab) continue;
+    if (!review.scope || review.scope.repo !== scope.repo || (review.scope.machine ?? null) !== (scope.machine ?? null)) continue;
+    return [tab, review];
+  }
+  return null;
+}
+
+// When a comparison was set: later than the previous one even within one millisecond.
+export function comparisonStamp(previous, now = Date.now()) {
+  return Math.max(now, (previous?.at ?? 0) + 1);
+}
+
 // One shared controller across all mod copies. Change visibility only on tab
 // transitions, so a person's manual sidebar toggle in a full review wins.
 export function reviewSidebarTransition(previous, focus, reviews, panel) {

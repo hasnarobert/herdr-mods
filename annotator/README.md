@@ -10,7 +10,8 @@ button in `tabs-run/`; saved reviews in `~/.config/herdr-app/data/annotator/revi
 
 **Status** — a local-only JavaScript build of [jakub-tucek/herdr-annotator](https://github.com/jakub-tucek/herdr-annotator)
 (commit `2d118ca`), made 2026-11-06, renamed Review 2026-11-07. Captured 2026-11-10 (herdr-app
-0.1.13); 241 tests pass, 1 skipped. Not yet installed on a fresh machine from this repo.
+0.1.13); 245 tests pass, 1 skipped. The full review follows the panel's comparison since
+2026-11-10. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — nothing to load. `pane-header/` titles its full review tab; `git/` reads its
 shared unsent-comment count.
@@ -26,6 +27,9 @@ I review an agent's work before a PR exists; PR review lives in `pr-flow/`. My d
 - **No commit box**: committing lives in `git/`. Review shares its unsent comment count
   (`annotator.unsent`) so Git's commit box can warn about it.
 - **Left out**: "Order logically" (AI file ordering).
+- **The full review shows what the panel shows** (2026-11-10): ↗ opens it in the panel's
+  mode and base (Last commit, Branch, Uncommitted), and switches an already open one. Each full
+  review keeps its comparison in its `annotator.fullTabs` entry, so a reload keeps it.
 - **The Linear look** (rounded frame, 42 px title row, 26 px icon buttons, Popover menus that
   open over the panel, never rows that push it down). `ui.js` holds the shared controls; other
   panels copied it.
@@ -45,7 +49,7 @@ the tests.
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/annotator && node --test --test-reporter=spec tests/*.test.mjs   # 241 pass, 1 skipped
+cd ~/.config/herdr-app/mods/annotator && node --test --test-reporter=spec tests/*.test.mjs   # 245 pass, 1 skipped
 herdr-app check ~/.config/herdr-app/mods/annotator
 herdr-app status | grep errors                                                              # errors: []
 ```

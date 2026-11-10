@@ -10,6 +10,7 @@ import { reviewLocation } from "./review.js";
 import { reviewEngine } from "./runtime.js";
 import { escapeText, copiedDiff, copiedSelection, contextGaps } from "./review.js";
 import { existingReviewTab, liveReviewTabs, deliveryBlocker, reviewTargetReady, reviewedDraft, idleLike } from "./review.js";
+import { openedComparison, ownReviewTab, comparisonStamp } from "./review.js";
 
 function location() {
   const fixed = props();
@@ -44,6 +45,7 @@ export default class Annotator extends View {
     this.commentWidth = Array.isArray(widths) && widths.length === 3 ? widths[2] : 330;
     this.mode = "uncommitted"; this.base = null; this.contextLines = 3;
     this.baseExplicit = false; this.editorFocused = false;
+    this.comparisonAt = 0; // a full review: when the comparison it shows was set (followComparison)
     this.baseEditor = InputState.new({ placeholder: "Branch/ref, e.g. develop" });
     this.trackField(this.baseEditor);
     this.baseEditor.on("change", (_event, cx) => cx.notify());
@@ -66,7 +68,7 @@ export default class Annotator extends View {
     this.ensureReviewNote(contextKey());
     this.handle = cx.focus_handle();
     this.refresh(cx);
-    cx.timer.every(15000, cx => { if (!this.editor.value().trim()) this.refresh(cx); });
+    cx.timer.every(15000, cx => { this.followComparison(cx); if (!this.editor.value().trim()) this.refresh(cx); });
     cx.spawn(async cx => {
       try { for (;;) { const command = await nextCommand(); this.handleCommand(command, cx); } }
       catch (e) { this.commandError = String(e); }
@@ -699,9 +701,15 @@ export default class Annotator extends View {
       const savedBase = (shared("annotator.baseRefs") ?? {})[JSON.stringify([scope.machine ?? null, scope.repo])];
       const propBase = props()?.scope?.comparison?.base;
       const propChoice = props()?.base_explicit === undefined ? propBase : { base: propBase, explicit: props().base_explicit };
-      const choice = this.full ? savedBaseChoice(props()?.base_explicit === true ? propChoice : savedBase ?? propChoice)
+      // A full review shows what its registry entry says (the last comparison it showed, or the
+      // one the panel's ↗ asked for), else the comparison the panel had when it was opened, and
+      // only without either the saved preference.
+      const wanted = this.full ? ownReviewTab(shared("annotator.fullTabs") ?? {}, props())?.[1].comparison ?? openedComparison(props()) : null;
+      const choice = wanted ? { base: wanted.base ?? null, explicit: Boolean(wanted.explicit) }
+        : this.full ? savedBaseChoice(props()?.base_explicit === true ? propChoice : savedBase ?? propChoice)
         : { base: propBase ?? null, explicit: props()?.base_explicit ?? Boolean(propBase) };
-      this.mode = draft?.mode ?? (this.full ? preferences.mode : props()?.scope?.comparison?.mode ?? "uncommitted");
+      this.comparisonAt = wanted?.at ?? 0;
+      this.mode = draft?.mode ?? wanted?.mode ?? (this.full ? preferences.mode : props()?.scope?.comparison?.mode ?? "uncommitted");
       this.base = draft?.base ?? choice.base; this.baseExplicit = draft?.baseExplicit ?? choice.explicit;
       this.contextLines = draft?.contextLines ?? (this.full ? preferences.contextLines : props()?.context_lines ?? 3); this.bases = [];
       this.exportText = null; this.error = null; this.snapshotError = null; this.showErrorDetails = false; this.notice = null; this.activeComment = this.editDraft?.id ?? null; this.activeCommentIds = null; this.composerOpen = false;
@@ -971,8 +979,34 @@ export default class Annotator extends View {
       const scope = location().scope, key = JSON.stringify([scope.machine ?? null, scope.repo]);
       setShared("annotator.baseRefs", { ...(shared("annotator.baseRefs") ?? {}), [key]: { base: null, explicit: false } });
     }
+    this.recordComparison();
     this.data = null;
     this.refresh(cx, false, true);
+  }
+
+  // A full review keeps the comparison it shows in its registry entry, so a reload or a Herdr
+  // restart brings it back, and the panel's ↗ can ask for another one there (followComparison).
+  recordComparison() {
+    if (!this.full) return;
+    const reviews = shared("annotator.fullTabs") ?? {}, own = ownReviewTab(reviews, props());
+    if (!own) return;
+    const [tab, entry] = own;
+    const comparison = { mode: this.mode, base: this.base, explicit: this.baseExplicit, at: comparisonStamp(entry.comparison) };
+    this.comparisonAt = comparison.at;
+    setShared("annotator.fullTabs", { ...liveReviewTabs(reviews, spaces()), [tab]: { ...entry, comparison } });
+  }
+
+  // The panel's ↗ on this open full review: show the comparison the panel shows. Runs on
+  // shared-state changes and the 15 s timer; while a request is in flight it waits for the next.
+  followComparison(cx) {
+    if (!this.full || this.busy) return;
+    const wanted = ownReviewTab(shared("annotator.fullTabs") ?? {}, props())?.[1].comparison;
+    if (!wanted || !(wanted.at > this.comparisonAt)) return;
+    this.comparisonAt = wanted.at;
+    const branch = wanted.mode === "branch";
+    const same = wanted.mode === this.mode && (!branch
+      || ((wanted.base ?? null) === (this.base ?? null) && Boolean(wanted.explicit) === Boolean(this.baseExplicit)));
+    if (!same) this.changeComparison(wanted.mode, branch ? wanted.base ?? null : null, cx, branch ? Boolean(wanted.explicit) : undefined);
   }
 
   expandContext(lines, cx) {
@@ -992,8 +1026,14 @@ export default class Annotator extends View {
   openFull(cx) {
     if (!this.data || this.busy || this.openingFull) return;
     const current = location(), snapshot = this.data.snapshot, target = this.currentSession();
-    const existing = existingReviewTab({ ...current, scope: snapshot.scope }, spaces(), panes(), shared("annotator.fullTabs") ?? {});
+    const reviews = shared("annotator.fullTabs") ?? {};
+    const existing = existingReviewTab({ ...current, scope: snapshot.scope }, spaces(), panes(), reviews);
+    // The full review shows what this panel shows: a new one starts there, an open one switches.
+    const comparison = { mode: this.mode, base: this.base, explicit: this.baseExplicit };
     if (existing) {
+      const entry = reviews[existing.tab];
+      if (entry) setShared("annotator.fullTabs", { ...liveReviewTabs(reviews, spaces()),
+        [existing.tab]: { ...entry, comparison: { ...comparison, at: comparisonStamp(entry.comparison) } } });
       if (existing.pane) run("pane.focus", { pane: existing.pane });
       else run("tab.select", { id: existing.tab });
       cx.notify(); return;
@@ -1015,7 +1055,7 @@ export default class Annotator extends View {
         const qualify = id => current.scope.machine && !id.startsWith(`${current.scope.machine}/`) ? `${current.scope.machine}/${id}` : id;
         const tab = qualify(made.tab), pane = qualify(made.pane);
         setShared("annotator.fullTabs", { ...liveReviewTabs(shared("annotator.fullTabs") ?? {}, spaces()),
-          [tab]: { sourceTab: current.tab, space: current.space, sourcePanel, scope: snapshot.scope } });
+          [tab]: { sourceTab: current.tab, space: current.space, sourcePanel, scope: snapshot.scope, comparison: { ...comparison, at: comparisonStamp(null) } } });
         run("pane.focus", { pane });
       } catch (e) { this.failed("Review tab not opened", e); }
       finally { this.openingFull = false; cx.notify(); }
@@ -1035,7 +1075,7 @@ export default class Annotator extends View {
     // no unconditional notify (which would repaint the entire window).
     this.sidebarTimer = cx.timer.after(100, () => {
       this.sidebarTimer = null;
-      if (!this.closed) this.syncSidebar();
+      if (!this.closed) { this.syncSidebar(); this.followComparison(cx); }
     });
   }
 
