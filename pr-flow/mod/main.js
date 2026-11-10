@@ -33,7 +33,8 @@ import { agents, panes, spaces, focused, exec, run, theme, props, settings, shar
 import { MERGE_METHODS, createGh, parseRemote, runIdFromUrl } from "./gh.js";
 import { createTracker } from "./tracker.js";
 import { translator, relative, effectiveLang } from "./i18n.js";
-import { facts, steps, openThreads, logTail, flowLine, flowRows, jobSteps, issueState, issueLabel, orgsOf, byOrg, reposOf, byRepo } from "./present.js";
+import { facts, steps, openThreads, logTail, flowLine, flowRows, jobSteps, issueState, issueLabel } from "./present.js";
+import { focusFolder, inRepo } from "./here.js";
 import { parseDiff, commentTarget, withComments } from "./diff.js";
 import { parseDuration, sanitize } from "./text.js";
 import { LINEAR_TEAMS, linearKey, attention, copilotReview, addressPrompt, failedChecks, withSteps, ciFixPrompt, mergeOptions, mergeChoice } from "./local.js";
@@ -148,6 +149,10 @@ export default class PrFlow extends View {
     }
 
     this.gh = createGh(exec);
+    this.remoteOf = async (cwd, on) => {
+      const r = await exec("git", ["--no-optional-locks", "remote", "get-url", "origin"], { cwd, on: on ?? undefined });
+      return r.code === 0 ? parseRemote(r.stdout) : null;
+    };
     this.tracker = createTracker({
       gh: this.gh,
       settings: {
@@ -156,10 +161,7 @@ export default class PrFlow extends View {
         aiChecks: (Array.isArray(p.ai_checks) ? p.ai_checks : []).map((x) => String(x).toLowerCase()),
         mine: p.mine === true,
       },
-      remoteOf: async (cwd, on) => {
-        const r = await exec("git", ["--no-optional-locks", "remote", "get-url", "origin"], { cwd, on: on ?? undefined });
-        return r.code === 0 ? parseRemote(r.stdout) : null;
-      },
+      remoteOf: (cwd, on) => this.remoteOf(cwd, on),
       // Local change: shared, so the panel and the watcher follow the same PRs.
       store: {
         load: () => clone(shared(TRACKED_KEY)) ?? {},
@@ -167,6 +169,11 @@ export default class PrFlow extends View {
         save: (data) => { if (JSON.stringify(data) !== JSON.stringify(shared(TRACKED_KEY) ?? {})) setShared(TRACKED_KEY, clone(data)); },
       },
     });
+    // Local change: the list and the dot follow the focused terminal's repository (here.js).
+    this.here = { key: null, repo: null, resolving: false };
+    this.lastCwd = null;
+    this.follow(cx);
+    cx.timer.every(1000, (cx) => this.follow(cx));
     // The watcher checks while the panel can't: hidden, or not opened since Herdr started.
     if (this.watcher) {
       this.tick(cx);
@@ -177,8 +184,6 @@ export default class PrFlow extends View {
     if (Date.now() - (this.teams.at ?? 0) > TEAMS_MS) this.loadTeams(cx);
     this.url = null; // the open PR; null shows the list
     this.selected = 0;
-    this.org = localStorage.getItem("org") || null; // the owner the list shows; null: all
-    this.repo = localStorage.getItem("repo") || null; // within it, one repo; null: all of the owner's
     this.logs = new Map(); // run id -> { name, runId, repo, tail, full, failed }
     this.opened = new Set(); // timeline rows showing their steps or checks
     this.filesFold = new Map(); // url -> whether the changed files are showing, once you chose
@@ -214,11 +219,7 @@ export default class PrFlow extends View {
 
   command(name, cx) {
     const cards = this.shown(), card = this.url ? this.current() : cards[this.selected];
-    // pr-flow.org:<owner> shows one owner's PRs; pr-flow.org alone shows all.
-    // pr-flow.repo:<owner/name> shows one repo (and chooses its owner).
-    if (String(name).startsWith("org")) this.setOrg(String(name).split(":")[1] || null);
-    else if (String(name).startsWith("repo")) { const repo = String(name).split(":")[1] || null; if (repo) this.setOrg(repo.split("/")[0]); this.setRepo(repo); }
-    else if (name === "next") this.select(Math.min(this.selected + 1, cards.length - 1));
+    if (name === "next") this.select(Math.min(this.selected + 1, cards.length - 1));
     else if (name === "prev") this.select(this.selected - 1);
     else if (name === "open" && card) this.openPr(card.url, cx);
     else if (name === "back") this.back(cx);
@@ -304,7 +305,7 @@ export default class PrFlow extends View {
     this.tickedAt = Date.now();
     const before = this.signature();
     cx.spawn(async (cx) => {
-      try { await this.tracker.tick(agentList()); } catch { /* shown as lastError where it can be */ } finally { this.busy = false; }
+      try { await this.tracker.tick(agentList(), this.here.repo ? [this.here.repo] : []); } catch { /* shown as lastError where it can be */ } finally { this.busy = false; }
       this.publish();
       // A Refresh pressed during a round gets a round of its own.
       if (this.again) { this.again = false; this.tracker.force(); this.tick(cx, true); return; }
@@ -317,9 +318,10 @@ export default class PrFlow extends View {
     });
   }
 
-  // What needs you, for the PRs button's dot in tabs-run. Written only when it changes.
+  // What needs you in the current repository, for the PRs button's dot in tabs-run. Written only
+  // when it changes, and only by the copy that checks (the other one's PR data is stale).
   publish() {
-    const next = attention(this.tracker.cards());
+    const next = attention(inRepo(this.tracker.cards(), this.here.repo));
     if (JSON.stringify(next) !== JSON.stringify(shared(ATTENTION_KEY) ?? null)) setShared(ATTENTION_KEY, next);
   }
 
@@ -535,62 +537,38 @@ export default class PrFlow extends View {
     this.selectedUrl = this.shown()[this.selected]?.url;
   }
 
-  // The list's cards: one owner's when one is chosen and still has PRs, else all; then one repo's
-  // of those the same way.
+  // The list's cards: the current repository's PRs (local change; it was every PR, with owner
+  // and repo chips to narrow it).
   shown() {
-    const owned = byOrg(this.tracker.cards(), this.org);
-    return this.org ? byRepo(owned, this.repo) : owned;
+    return inRepo(this.tracker.cards(), this.here.repo);
   }
 
-  setOrg(org) {
-    if (org !== this.org) this.setRepo(null);
-    this.org = org;
-    localStorage.setItem("org", org ?? "");
-    this.selected = 0;
-    this.selectedUrl = null;
-  }
-
-  setRepo(repo) {
-    this.repo = repo;
-    localStorage.setItem("repo", repo ?? "");
-    this.selected = 0;
-    this.selectedUrl = null;
-  }
-
-  chip(id, label, count, active, onPick, t) {
-    return h_flex().id(id).h(22).flex_none().px(8).gap(5).items_center().rounded(6).cursor_pointer()
-      .bg(active ? t.selected : t.raised).text_color(active ? t.foreground : t.muted).hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { onPick(); cx.notify(); })
-      .child(div().text_size(11.5).max_w(140).truncate().child(label))
-      .child(div().text_size(11).text_color(t.dim).child(String(count)));
-  }
-
-  // One chip per owner under the header, when the list has more than one.
-  orgBar(all, t) {
-    const orgs = orgsOf(all);
-    if (orgs.length < 2) return null;
-    const on = orgs.some(([o]) => o === this.org) ? this.org : null;
-    return h_flex().id("orgs").h(36).flex_none().px(10).gap(4).items_center().border_b(1).border_color(t.border).overflow_x_scrollbar()
-      .child(this.chip("org-all", this.t("org_all"), all.length, on === null, () => this.setOrg(null), t))
-      .children(orgs.map(([org, count]) => this.chip(`org-${org}`, org, count, on === org, () => this.setOrg(org), t)));
-  }
-
-  // Under a chosen owner, one chip per repo of theirs, when they have more than one.
-  repoBar(all, t) {
-    if (!this.org) return null;
-    const owned = all.filter((c) => String(c.repo).split("/")[0] === this.org);
-    const repos = reposOf(owned);
-    if (repos.length < 2) return null;
-    const on = repos.some(([r]) => r === this.repo) ? this.repo : null;
-    return h_flex().id("repos").h(32).flex_none().px(10).gap(4).items_center().border_b(1).border_color(t.border).overflow_x_scrollbar()
-      .child(this.chip("repo-all", this.t("repo_all"), owned.length, on === null, () => this.setRepo(null), t))
-      .children(repos.map(([repo, count]) => this.chip(`repo-${repo}`, repo.split("/")[1], count, on === repo, () => this.setRepo(repo), t)));
+  // Which repository the focused terminal is in, checked every second (a local git call only
+  // when the folder changes). A new one is shown at once and searched for your PRs.
+  follow(cx) {
+    const where = focusFolder({ focus: focused(), spaceList: spaces(), paneList: panes(), last: this.lastCwd });
+    if (where.found) this.lastCwd = where.cwd;
+    const key = `${where.on ?? ""}|${where.cwd ?? ""}`;
+    if (key === this.here.key) return;
+    const token = (this.followToken ?? 0) + 1;
+    this.followToken = token;
+    this.here = { ...this.here, key, resolving: true };
+    cx.spawn(async (cx) => {
+      const repo = where.cwd ? await this.remoteOf(where.cwd, where.on).catch(() => null) : null;
+      if (this.followToken !== token) return;
+      const changed = repo !== this.here.repo;
+      this.here = { key, repo, resolving: false };
+      if (changed) { this.selected = 0; this.selectedUrl = null; }
+      if (this.checking()) { this.publish(); if (changed && repo) this.tick(cx); }
+      if (!this.watcher) cx.notify();
+    });
   }
 
   header(count, t) {
     const tr = this.t;
     return h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-      .child(div().font_semibold().child(tr("title")))
+      .child(div().flex_none().font_semibold().child(tr("title")))
+      .when(Boolean(this.here.repo), (e) => e.child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(this.here.repo.split("/")[1])))
       .when(count > 0, (e) => e.child(div().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.muted).child(String(count))))
       .child(div().flex_1())
       // Linear's icon buttons: dim, the text colour on hover; the refresh icon is Linear's too.
@@ -635,26 +613,23 @@ export default class PrFlow extends View {
   }
 
   list(t) {
-    const tr = this.t, all = this.tracker.cards(), cards = this.shown();
+    const tr = this.t, cards = this.shown();
     if (!cards.length) {
-      const noGh = !this.ghReady;
+      const repo = this.here.repo, why = !this.ghReady ? "gh" : this.here.resolving && !repo ? "loading" : !repo ? "no_repo" : "empty";
+      const title = { gh: tr("gh_title"), loading: tr("loading"), no_repo: tr("no_repo_title"), empty: tr("empty_in", repo?.split("/")[1]) }[why];
+      const body = { gh: tr("gh_body"), loading: "", no_repo: tr("no_repo_body"), empty: tr("empty_body") }[why];
       return v_flex().size_full().child(this.header(0, t))
         .child(v_flex().flex_1().items_center().justify_center().gap(6).px(24)
           .child(icon("merge", 22, t.dim))
-          .child(div().pt(4).font_medium().child(tr(noGh ? "gh_title" : "empty_title")))
-          .child(div().text_center().text_size(12).text_color(t.dim).child(tr(noGh ? "gh_body" : "empty_body")))
-          .when(!noGh && this.tracker.repos().length > 0, (e) => e.child(div().pt(4).text_center().text_size(11.5).text_color(t.dim)
-            .child(tr("watching", this.tracker.repos().map((r) => r.split("/").pop()).join(", "))))));
+          .child(div().pt(4).font_medium().child(title))
+          .when(Boolean(body), (e) => e.child(div().text_center().text_size(12).text_color(t.dim).child(body))));
     }
     // The selection stays on its PR when a new one pushes the rows down.
     const kept = cards.findIndex((c) => c.url === this.selectedUrl);
     this.selected = kept >= 0 ? kept : Math.min(this.selected, cards.length - 1);
     this.selectedUrl = cards[this.selected].url;
     const error = this.tracker.lastError();
-    const bar = this.orgBar(all, t), repoBar = bar && this.repoBar(all, t);
     return v_flex().size_full().child(this.header(cards.length, t))
-      .when(Boolean(bar), (e) => e.child(bar))
-      .when(Boolean(repoBar), (e) => e.child(repoBar))
       .child(v_flex().id("pr-list").flex_1().min_h(0).overflow_y_scrollbar().p(6).gap(2).children(cards.map((c, i) => this.row(c, i, t))))
       .when(Boolean(error), (e) => e.child(div().flex_none().px(14).py(6).border_t(1).border_color(t.border).truncate().text_size(11).text_color(t.ansi1).child(sanitize(error))));
   }

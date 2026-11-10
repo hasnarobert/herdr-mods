@@ -1,16 +1,18 @@
 # pr-flow
 
-**Goal** — The **PRs** panel: every open PR of mine (and every PR an agent opened), where it
-is (CI, reviews, conflicts, ready to merge), with its diff, Copilot's review, and buttons to
-address comments, fix CI or merge. A dot on the PRs button when one needs me, kept up to date
-even while the panel is closed.
+**Goal** — The **PRs** panel, for the focused terminal's repository (like the CI panel): my
+open PRs there (and every PR an agent opened there), where each is (CI, reviews, conflicts,
+ready to merge), with its diff, Copilot's review, and buttons to address comments, fix CI or
+merge. A dot on the PRs button when one of them needs me, kept up to date even while the panel
+is closed.
 
 **Applies to** — `~/.config/herdr-app/mods/pr-flow/`; the layout's `prs` block and invisible
 `pr-watch` floating block; the PRs button in `tabs-run/`.
 
 **Status** — from [jjangsky/herdr-pr-flow](https://github.com/jjangsky/herdr-pr-flow) 0.5.0
 (MIT), with local changes made in November 2026. Captured 2026-11-10 (herdr-app 0.1.13, gh
-2.103.3). No tests. Not yet installed on a fresh machine from this repo.
+2.103.3); its 3 tests pass. Lists only the current repository since 2026-11-10. Not yet
+installed on a fresh machine from this repo.
 
 **Depends on** — `gh`, logged in. `linear/` (optional: Linear keys in PR titles open it).
 
@@ -25,7 +27,13 @@ the header of `mod/main.js`):
   floating block that keeps checking while the panel is hidden or was never opened. Only one
   copy checks GitHub at a time; they share the PR list (`pr-flow.tracked`), and the checking
   one writes what needs me (`pr-flow.attention`) for the PRs button's dot.
-- **My open PRs everywhere** (`mine: true`), plus every repo an agent is in.
+- **Only the focused terminal's repository** (2026-11-10, `here.js`): found as the CI panel
+  finds it (the focused pane, its tab, its space, else the last one) from the git remote, and
+  followed every second. The header names it; a folder without a GitHub remote says so. The
+  owner/repo chips are gone. **The dot counts only that repository's PRs** too.
+- **Which PRs are known**: my open PRs everywhere (`mine: true`), my open PRs in every repo an
+  agent is in and in the current one, and any PR on an agent's branch. Teammates' PRs are not
+  listed.
 - **Linear keys** in a PR's title or branch open the Linear panel at that issue
   (`linear.open`). The Spaces cards open a PR here (`pr-flow.open`).
 - **Copilot's latest review**, a "review again" button, **Address comments** and **Fix CI**
@@ -49,6 +57,7 @@ merge; it types into a session only on Address comments or Fix CI.
 ## Verify
 
 ```bash
+cd ~/.config/herdr-app/mods/pr-flow && node --test --test-reporter=spec test/*.test.js   # 3 pass
 herdr-app check ~/.config/herdr-app/mods/pr-flow
 gh auth status
 herdr-app status | grep errors                     # errors: []
@@ -56,8 +65,10 @@ herdr-app status | grep errors                     # errors: []
 jq '.["pr-flow.attention"]' ~/.config/herdr-app/shared.json   # {"count": …, "failed": false, …}
 ```
 
-By eye (after `layout/` and `tabs-run/`): the PRs button opens the list of my open PRs; a PR
-opens its steps (CI, review, merge). Don't merge, comment or ask Copilot to test it.
+By eye (after `layout/` and `tabs-run/`): the PRs button opens the focused repository's PRs,
+its name in the header; focusing a terminal in another repository switches the list, and one
+outside any repository shows "Not a GitHub repository". A PR opens its steps (CI, review,
+merge). Don't merge, comment or ask Copilot to test it.
 
 ## Gotchas
 

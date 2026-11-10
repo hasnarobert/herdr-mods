@@ -183,8 +183,9 @@ export function createTracker({ gh, remoteOf, store, settings, now = Date.now })
     for (let i = 0; i < items.length; i += CONCURRENCY) await Promise.all(items.slice(i, i + CONCURRENCY).map(fn));
   }
 
-  // One round: `list` is what the app says about its agents right now.
-  async function tick(list) {
+  // One round: `list` is what the app says about its agents right now. `also`: more repos to look
+  // for your open PRs in (local change: the focused terminal's, which the panel lists).
+  async function tick(list, also = []) {
     reload();
     const withRepo = await Promise.all(list.filter((a) => a.cwd).map(async (a) => ({ ...a, repo: await repoOf(a) })));
     agents = withRepo;
@@ -203,6 +204,7 @@ export function createTracker({ gh, remoteOf, store, settings, now = Date.now })
     await inBatches(unique, discover);
     const repos = new Map(); // repo -> whether an agent there is working
     for (const a of agents) if (a.repo) repos.set(a.repo, repos.get(a.repo) || a.status === 'working');
+    for (const repo of also) if (repo && !repos.has(repo)) repos.set(repo, false);
     await inBatches([...repos], ([repo, working]) => discoverRepo(repo, working));
     await discoverMine();
     const fresh = new Set(finished.flatMap((a) => Object.values(tracked).filter((t) => t.repo === a.repo && t.branch === a.branch).map((t) => t.url)));
