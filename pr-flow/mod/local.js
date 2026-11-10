@@ -10,8 +10,8 @@ export const LINEAR_TEAMS = "query { teams(first: 250) { nodes { key } } organiz
 const KEY = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]{0,9})-(\d+)(?![0-9])/g;
 
 /**
- * A Linear issue key in a PR's title ("… (FLI-1684)"), else its branch
- * ("feature/fli-1684-…"), upper-cased. Only keys of the workspace's teams count, so UTF-8,
+ * A Linear issue key in a PR's title ("… (OPS-1684)"), else its branch
+ * ("feature/ops-1684-…"), upper-cased. Only keys of the workspace's teams count, so UTF-8,
  * SHA-256 or CVE-2024 never do; without team keys, none.
  */
 export function linearKey(title, branch, teamKeys) {

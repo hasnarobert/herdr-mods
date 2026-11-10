@@ -28,7 +28,7 @@ const PRIORITIES = [[1, "Urgent"], [2, "High"], [3, "Medium"], [4, "Low"], [0, "
 const DEFAULT_FILTER = { scope: "anyone", types: ["backlog", "unstarted", "started"], projects: [] };
 const NO_PROJECT = "No project";
 const PREFS = "linear.prefs";
-// { id: "FLI-1684", at }: another mod (PR Flow) asks to show that issue.
+// { id: "OPS-1684", at }: another mod (PR Flow) asks to show that issue.
 const OPEN = "linear.open";
 const DEFAULT_PROMPT = "Start working on Linear issue $issueId: $title\n$url\n\nRead it first with `linear issue view $issueId`.";
 const VARIABLES = ["$issueId", "$title", "$url", "$branch", "$description"];

@@ -8,7 +8,7 @@
 //   (shared "pr-flow.attention", local.js) for the PRs button's dot.
 // - Your open PRs in every repo an agent is in (tracker.js discoverRepo), and with `mine`
 //   everywhere; Refresh also looks for new PRs (tracker.force).
-// - A Linear key in the PR title or branch (FLI-1684; only the team keys of the workspace the
+// - A Linear key in the PR title or branch (OPS-1684; only the team keys of the workspace the
 //   `linear` CLI is logged in to) is a button that opens the Linear panel at that issue
 //   (shared "linear.open", read by mods/linear).
 // - The Spaces sidebar's agent cards open a PR's details here (shared "pr-flow.open", see
@@ -333,7 +333,7 @@ export default class PrFlow extends View {
     this.tick(cx, true);
   }
 
-  // The Linear workspace's team keys (FLI, APP, ...) and URL name, from the `linear` CLI.
+  // The Linear workspace's team keys (OPS, APP, ...) and URL name, from the `linear` CLI.
   loadTeams(cx) {
     cx.spawn(async (cx) => {
       try {

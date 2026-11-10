@@ -52,7 +52,7 @@ async function run(core, args, { env = {}, settings = null, wait = 1 } = {}) {
 const RULE = "─".repeat(70);
 const screen = (box, { stash = false, echo = [] } = {}) => ["● Done: the bar shows both accounts.", "", ...echo.map((c) => `❯ ${c}`), "",
   stash ? "                         › stashed" : "", RULE, ...(Array.isArray(box) ? box : [box]), RULE,
-  "  [Personal] /home/robert/repos [Sonnet 5.5 · high] [ctx 42%]", "  ⏵⏵ auto mode on (shift+tab to cycle)"].join("\n");
+  "  [Personal] /home/me/repos [Sonnet 5.5 · high] [ctx 42%]", "  ⏵⏵ auto mode on (shift+tab to cycle)"].join("\n");
 const EMPTY = screen("❯ ");
 const PASTE = (text) => `\x1b[200~${text}\x1b[201~`;
 // Plays Claude: once the command is submitted, its echo shows in the conversation.

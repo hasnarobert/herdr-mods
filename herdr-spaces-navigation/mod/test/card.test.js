@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { cardModel, prBranch, ciBranch, keyTexts, cardTargets } from "../cards/card.js";
 
 const MIN = 60_000, NOW = 1_800_000_000_000;
-const tab = (o = {}) => ({ id: "tb1", name: "BLO-113 requirements", named: true, status: "working", settled: false, settled_at: null, changed_at: NOW - 2 * MIN, working_since: NOW - 4 * MIN, active: true, ...o });
-const pane = (o = {}) => ({ pane: "p1", terminal: "t1", tab: "tb1", cwd: "/r/bloom", status: "working", program: { agent: true, name: "Claude Code" }, ...o });
-const git = (o = {}) => ({ branch: "blo-113-requirements", detached: false, oid: "abc", upstream: "origin/blo-113-requirements", gone: false, ahead: 2, behind: 0, files: 4, conflicts: 0, op: null, linked: false, repo: "hasna/bloom", defaultBranch: "develop", merged: false, ...o });
+const tab = (o = {}) => ({ id: "tb1", name: "ORC-113 requirements", named: true, status: "working", settled: false, settled_at: null, changed_at: NOW - 2 * MIN, working_since: NOW - 4 * MIN, active: true, ...o });
+const pane = (o = {}) => ({ pane: "p1", terminal: "t1", tab: "tb1", cwd: "/r/orchard", status: "working", program: { agent: true, name: "Claude Code" }, ...o });
+const git = (o = {}) => ({ branch: "orc-113-requirements", detached: false, oid: "abc", upstream: "origin/orc-113-requirements", gone: false, ahead: 2, behind: 0, files: 4, conflicts: 0, op: null, linked: false, repo: "acme/orchard", defaultBranch: "develop", merged: false, ...o });
 const pr = { number: 482, title: "Requirements", url: "u", state: "OPEN", isDraft: true, reviewDecision: null, mergeable: "MERGEABLE", headRefOid: "abc" };
-const issue = { identifier: "BLO-113", title: "Import flow", url: "l", state: { name: "In Progress", type: "started" } };
+const issue = { identifier: "ORC-113", title: "Import flow", url: "l", state: { name: "In Progress", type: "started" } };
 const tasks = [{ id: "1", subject: "A", activeForm: "A", status: "completed" }, { id: "2", subject: "B", activeForm: "B", status: "in_progress" }];
 
 test("a working agent: state, age since it started working, every row in order", () => {
@@ -18,7 +18,7 @@ test("a working agent: state, age since it started working, every row in order",
   });
   assert.equal(card.state, "working");
   assert.equal(card.age, "4m");
-  assert.equal(card.title, "BLO-113 requirements");
+  assert.equal(card.title, "ORC-113 requirements");
   assert.equal(card.selected, true);
   assert.equal(card.settled, false);
   assert.deepEqual(card.rows.map((r) => r.kind), ["git", "pr", "ci", "linear", "todo", "subs"]);
@@ -79,7 +79,7 @@ test("Herdr child terminals count as subagents, beside Claude's own", () => {
 });
 
 test("prBranch: no lookup on the default branch, main/master, detached, or without a GitHub repo", () => {
-  assert.equal(prBranch(git()), "blo-113-requirements");
+  assert.equal(prBranch(git()), "orc-113-requirements");
   assert.equal(prBranch(git({ branch: "develop" })), null);
   assert.equal(prBranch(git({ branch: "main", defaultBranch: null })), null);
   assert.equal(prBranch(git({ branch: "master", defaultBranch: null })), null);
@@ -95,8 +95,8 @@ test("cardTargets: one card per tab with an agent, for its root agent (the focus
     { id: "far/s2", machine: "far", tabs: [{ id: "far/d" }] },
   ];
   const ps = [
-    { pane: "p1", tab: "a", terminal: "t1", cwd: "/r/bloom", app: "claude-code", program: agentProg, focused: false },
-    { pane: "p2", tab: "a", terminal: "t2", cwd: "/r/bloom", app: "claude-code", program: agentProg, focused: true }, // a child of t1
+    { pane: "p1", tab: "a", terminal: "t1", cwd: "/r/orchard", app: "claude-code", program: agentProg, focused: false },
+    { pane: "p2", tab: "a", terminal: "t2", cwd: "/r/orchard", app: "claude-code", program: agentProg, focused: true }, // a child of t1
     { pane: "p3", tab: "b", terminal: "t3", cwd: "/r/x", program: shell },
     { pane: "p4", tab: "c", terminal: "t4", cwd: "/r/y", app: "codex", program: { agent: true, name: "Codex", key: "codex" } },
     { pane: "p5", tab: "c", terminal: "t5", cwd: "/r/y", app: "claude-code", program: agentProg, focused: true },
@@ -106,7 +106,7 @@ test("cardTargets: one card per tab with an agent, for its root agent (the focus
   const ts = [{ address: "t1", parent: null }, { address: "t2", parent: "t1" }, { address: "t4", parent: null }, { address: "t5", parent: null }];
   const out = cardTargets(sp, ps, ts);
   assert.deepEqual(out.map((x) => [x.tab.id, x.pane.pane, x.on, x.cwd, x.claude]), [
-    ["a", "p1", null, "/r/bloom", true],
+    ["a", "p1", null, "/r/orchard", true],
     ["c", "p5", null, "/r/y", true],
     ["far/d", "far/p6", "far", "/srv/app", true],
   ]);
@@ -128,6 +128,6 @@ test("on the default branch: its CI shows, its PRs never do", () => {
 });
 
 test("keyTexts: where an issue key is looked for, in order", () => {
-  assert.deepEqual(keyTexts({ git: git(), tab: tab(), pr }), ["blo-113-requirements", "BLO-113 requirements", "Requirements"]);
+  assert.deepEqual(keyTexts({ git: git(), tab: tab(), pr }), ["orc-113-requirements", "ORC-113 requirements", "Requirements"]);
   assert.deepEqual(keyTexts({ git: null, tab: tab({ named: false, name: "2" }), pr: null }), []);
 });

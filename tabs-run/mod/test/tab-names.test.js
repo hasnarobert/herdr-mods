@@ -6,8 +6,8 @@ import { cleanTitle, folderName, pickName, nextState, RESEND_MS, GONE_MS } from 
 // Panes as panes() gives them (only the fields the naming reads).
 let n = 0;
 const shell = (tab, cwd, title = "zsh") => ({ pane: `p${++n}`, terminal: `t${n}`, tab, title, cwd, app: null, program: { key: "shell", name: "zsh", shell: true, agent: false } });
-const claude = (tab, title = "✳ Claude Code") => ({ pane: `p${++n}`, terminal: `t${n}`, tab, title, cwd: "/home/robert/repos/bloom", app: "claude-code", program: { key: "claude", name: "Claude Code", shell: false, agent: true } });
-const program = (tab, key, name, title = "", app = null) => ({ pane: `p${++n}`, terminal: `t${n}`, tab, title, cwd: "/home/robert/repos/bloom", app, program: { key, name, shell: false, agent: false } });
+const claude = (tab, title = "✳ Claude Code") => ({ pane: `p${++n}`, terminal: `t${n}`, tab, title, cwd: "/home/me/repos/orchard", app: "claude-code", program: { key: "claude", name: "Claude Code", shell: false, agent: true } });
+const program = (tab, key, name, title = "", app = null) => ({ pane: `p${++n}`, terminal: `t${n}`, tab, title, cwd: "/home/me/repos/orchard", app, program: { key, name, shell: false, agent: false } });
 const modPane = (tab) => ({ pane: `p${++n}`, terminal: null, mod: "files", tab, title: "files" });
 const tab = (id, name, named = true) => ({ id, name, named });
 
@@ -19,9 +19,9 @@ function step({ tabs, panes, notes = {}, now = 100000, fail = [] }) {
 }
 
 test("a shell is named after its last folder, home is ~", () => {
-  assert.equal(folderName("/home/robert/repos/acme-api"), "acme-api");
-  assert.equal(folderName("/home/robert/repos/acme-api/"), "acme-api");
-  assert.equal(folderName("/home/robert"), "~");
+  assert.equal(folderName("/home/me/repos/acme-api"), "acme-api");
+  assert.equal(folderName("/home/me/repos/acme-api/"), "acme-api");
+  assert.equal(folderName("/home/me"), "~");
   assert.equal(folderName("/root"), "~");
   assert.equal(folderName("/Users/ana"), "~");
   assert.equal(folderName("C:\\Users\\ana"), "~");
@@ -63,7 +63,7 @@ test("a title that only repeats the program's name counts as no title", () => {
 });
 
 test("a shell ignores its title, so a program's leftover title doesn't stick", () => {
-  assert.equal(pickName([shell("a", "/home/robert/repos/acme-api", "✳ Old topic")]).name, "acme-api");
+  assert.equal(pickName([shell("a", "/home/me/repos/acme-api", "✳ Old topic")]).name, "acme-api");
 });
 
 test("in a split tab a title beats a program name beats a folder; the first pane wins a tie", () => {
@@ -174,7 +174,7 @@ test("an existing tab with a name of its own stays yours, and no note is kept fo
 test("the Vim button's tab, born named Vim, keeps its name whatever nvim does", () => {
   // nvim is Herdr's "nvim" program, named Neovim: "Vim" isn't its name, key or app.
   const nvim = (title) => { const p = program("a", "nvim", "Neovim", title); if (title === null) p.title = p.terminal; return p; };
-  for (const panes of [[nvim(null)], [nvim("")], [nvim("main.js (~/repos/bloom) - NVIM")], [nvim("Neovim")], [shell("a", "/home/robert/repos/bloom")]]) {
+  for (const panes of [[nvim(null)], [nvim("")], [nvim("main.js (~/repos/orchard) - NVIM")], [nvim("Neovim")], [shell("a", "/home/me/repos/orchard")]]) {
     const r = step({ tabs: [tab("a", "Vim")], panes });
     assert.deepEqual(r.sent, [], panes[0].title);
     assert.deepEqual(r.notes, {}, panes[0].title);
@@ -223,15 +223,15 @@ test("with no tabs at all (Herdr loading, herdr-app check) the notes stay as the
 });
 
 test("a named tab already showing the name it would get is taken over (its note was lost)", () => {
-  const r = step({ tabs: [tab("a", "BLO-113 requirements")], panes: [claude("a", "✳ BLO-113 requirements")] });
+  const r = step({ tabs: [tab("a", "ORC-113 requirements")], panes: [claude("a", "✳ ORC-113 requirements")] });
   assert.deepEqual(r.sent, []);
-  assert.deepEqual(r.notes.a, { mode: "auto", applied: "BLO-113 requirements" });
-  const later = step({ tabs: [tab("a", "BLO-113 requirements")], panes: [claude("a", "✳ BLO-114")], notes: r.notes });
-  assert.deepEqual(later.sent, [["a", "BLO-114"]]);
+  assert.deepEqual(r.notes.a, { mode: "auto", applied: "ORC-113 requirements" });
+  const later = step({ tabs: [tab("a", "ORC-113 requirements")], panes: [claude("a", "✳ ORC-114")], notes: r.notes });
+  assert.deepEqual(later.sent, [["a", "ORC-114"]]);
 });
 
 test("a title the shell left (user@host:folder, a path) isn't the program's", () => {
-  for (const title of ["robert@omarchy:~/repos/bloom", "robert@omarchy: ~/repos/bloom", "robert@omarchy", "~/repos/bloom", "/home/robert/repos/bloom", "C:\\Users\\ana"]) {
+  for (const title of ["me@laptop:~/repos/orchard", "me@laptop: ~/repos/orchard", "me@laptop", "~/repos/orchard", "/home/me/repos/orchard", "C:\\Users\\ana"]) {
     assert.equal(pickName([program("a", "lazygit", "Lazygit", title)]).name, "Lazygit", title);
   }
   assert.equal(pickName([claude("a", "✳ Fix @mention parsing")]).name, "Fix @mention parsing");
@@ -244,7 +244,7 @@ test("a title that is only the terminal's address (no title was ever set) counts
   const nvim = program("a", "nvim", "Neovim");
   nvim.title = nvim.terminal;
   assert.equal(pickName([nvim]).name, "Neovim");
-  const remote = { ...program("a", "nvim", "Neovim"), terminal: "bloom-box/t9k", title: "t9k" };
+  const remote = { ...program("a", "nvim", "Neovim"), terminal: "orchard-box/t9k", title: "t9k" };
   assert.equal(pickName([remote]).name, "Neovim");
   assert.equal(pickName([remote, { ...program("a", "nvim", "Neovim"), title: "t9k" }]).name, "t9k", "another terminal's address is a real title");
 });

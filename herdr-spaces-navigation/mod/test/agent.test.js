@@ -19,8 +19,8 @@ test("age: under a minute, minutes, hours, days", () => {
 
 // What helpers/agent-state.sh prints.
 const helperOut = [
-  "@session 7c23-aa /home/r/.claude-<work> /home/r/repos/bloom",
-  "@transcript /home/r/.claude-<work>/projects/-home-r-repos-bloom/7c23-aa.jsonl",
+  "@session 7c23-aa /home/r/.claude-<work> /home/r/repos/orchard",
+  "@transcript /home/r/.claude-<work>/projects/-home-r-repos-orchard/7c23-aa.jsonl",
   '@task {"id":"2","subject":"Validate rows","activeForm":"Validating rows","status":"pending"}',
   '@task {"id":"1","subject":"Write the import parser","activeForm":"Writing the import parser","status":"in_progress"}',
   '@task {"id":"10","subject":"Update the docs","activeForm":"Updating the docs","status":"completed"}',
@@ -35,7 +35,7 @@ test("parseAgentState: the session, its tasks in id order, its recent subagents"
   const s = parseAgentState(helperOut, NOW);
   assert.equal(s.sessionId, "7c23-aa");
   assert.equal(s.profile, "/home/r/.claude-<work>");
-  assert.equal(s.transcript, "/home/r/.claude-<work>/projects/-home-r-repos-bloom/7c23-aa.jsonl");
+  assert.equal(s.transcript, "/home/r/.claude-<work>/projects/-home-r-repos-orchard/7c23-aa.jsonl");
   assert.deepEqual(s.tasks.map((t) => [t.id, t.status]), [["1", "in_progress"], ["2", "pending"], ["10", "completed"]]);
   // Running, or finished within 15 minutes; a running one silent for 10 minutes has stopped.
   // In the order they started.

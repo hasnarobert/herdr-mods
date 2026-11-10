@@ -4,16 +4,16 @@ import assert from "node:assert/strict";
 import { branchesQuery, parseBranches, prRow, ciRow } from "../cards/github.js";
 
 test("one query per repository, each branch as aliases, strings escaped", () => {
-  const q = branchesQuery("hasna", "bloom", ["blo-113", 'we"ird']);
-  assert.match(q, /repository\(owner: "hasna", name: "bloom"\)/);
-  assert.match(q, /b0: ref\(qualifiedName: "refs\/heads\/blo-113"\)/);
-  assert.match(q, /p0: pullRequests\(headRefName: "blo-113", first: 1, states: \[OPEN, MERGED, CLOSED\], orderBy: \{field: CREATED_AT, direction: DESC\}\)/);
+  const q = branchesQuery("acme", "orchard", ["orc-113", 'we"ird']);
+  assert.match(q, /repository\(owner: "acme", name: "orchard"\)/);
+  assert.match(q, /b0: ref\(qualifiedName: "refs\/heads\/orc-113"\)/);
+  assert.match(q, /p0: pullRequests\(headRefName: "orc-113", first: 1, states: \[OPEN, MERGED, CLOSED\], orderBy: \{field: CREATED_AT, direction: DESC\}\)/);
   assert.match(q, /b1: ref\(qualifiedName: "refs\/heads\/we\\"ird"\)/);
   assert.match(q, /statusCheckRollup/);
   assert.match(q, /headRefOid/);
 });
 
-const pr = (o = {}) => ({ number: 482, title: "Requirements for the import flow", url: "https://github.com/hasna/bloom/pull/482", state: "OPEN", isDraft: false, reviewDecision: null, mergeable: "MERGEABLE", headRefOid: "abc", ...o });
+const pr = (o = {}) => ({ number: 482, title: "Requirements for the import flow", url: "https://github.com/acme/orchard/pull/482", state: "OPEN", isDraft: false, reviewDecision: null, mergeable: "MERGEABLE", headRefOid: "abc", ...o });
 
 test("parseBranches: each branch's PR and its tip's checks, normalised", () => {
   const data = { data: { repository: {
@@ -28,10 +28,10 @@ test("parseBranches: each branch's PR and its tip's checks, normalised", () => {
     b1: null,
     p1: { nodes: [] },
   } } };
-  const out = parseBranches(data, ["blo-113", "gone"]);
-  assert.equal(out["blo-113"].oid, "abc");
-  assert.deepEqual(out["blo-113"].checks.map((c) => [c.name, c.phase]), [["build", "passed"], ["test", "running"], ["lint", "queued"], ["vercel", "running"], ["docs", "skipped"]]);
-  assert.equal(out["blo-113"].pr.number, 482);
+  const out = parseBranches(data, ["orc-113", "gone"]);
+  assert.equal(out["orc-113"].oid, "abc");
+  assert.deepEqual(out["orc-113"].checks.map((c) => [c.name, c.phase]), [["build", "passed"], ["test", "running"], ["lint", "queued"], ["vercel", "running"], ["docs", "skipped"]]);
+  assert.equal(out["orc-113"].pr.number, 482);
   assert.equal(out.gone.checks, null);
   assert.equal(out.gone.pr, null);
 });
@@ -52,7 +52,7 @@ test("PR row: draft, open, approved, changes requested, conflicts", () => {
   assert.deepEqual(view(prRow(pr({ mergeable: "CONFLICTING" }))), { icon: "pr", iconTone: "red", prefix: "#482", lead: "Requirements for the import flow", tag: "Conflicts", tone: "red" });
   // A draft stays a draft whatever else is true of it.
   assert.equal(view(prRow(pr({ isDraft: true, mergeable: "CONFLICTING" }))).tag, "Draft");
-  assert.equal(prRow(pr()).url, "https://github.com/hasna/bloom/pull/482");
+  assert.equal(prRow(pr()).url, "https://github.com/acme/orchard/pull/482");
   assert.equal(prRow(null), null);
 });
 

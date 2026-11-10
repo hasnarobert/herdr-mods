@@ -4,5 +4,5 @@
 ──────────────────────────────────────────────────────────────────────────────────── herdr-config ─
 ❯ make the bar restore my defaults after each switch
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-  [Personal] /home/robert/repos [Opus 5.5 · xhigh] [ctx 49%] [5h 4%] [7d 18%] [31h 48m 41s]
+  [Personal] /home/me/repos [Opus 5.5 · xhigh] [ctx 49%] [5h 4%] [7d 18%] [31h 48m 41s]
   ⏵⏵ auto mode on (shift+tab to cycle) · ⧉ changes-rename

@@ -6,7 +6,7 @@
 // The name (the tab's best pane wins, the first one on a tie):
 //   3. the title a program sets (Claude Code: the conversation's topic), spinner symbols in
 //      front removed. A title that only repeats the program's name doesn't count, nor one the
-//      shell left before the program started ("robert@omarchy:~/repos/bloom", a path): a
+//      shell left before the program started ("me@laptop:~/repos/orchard", a path): a
 //      program that sets no title of its own (Lazygit) keeps the shell's. Nor the terminal's own
 //      address ("t3y"): Herdr shows it while nothing has set a title, e.g. nvim started by the
 //      Vim button (tab.new {argv}) before any prompt ran.

@@ -98,7 +98,11 @@ live in `~/.config/work-profile.env` on the machine (the same file omarchy-dotfi
   ```
   Afterwards `grep -rn '<work>\|<Work>' ~/.config/herdr-app/mods/$M` must print nothing.
 - **Never write the real values into this repo**, including Status lines, captured output and
-  test fixtures. Test fixtures use neutral names (`acme/shop-api`), never a real work repository.
+  test fixtures.
+- **Nothing here names my real projects or me**, work or personal: test fixtures, comments and
+  notes use neutral stand-ins: repositories `acme/shop-api` and `acme/orchard`, Linear keys
+  `ORC-…`, `OPS-…`, `QA-…`, home `/home/me`, shell prompt `me@laptop`. Upstream credits (the
+  mods' original authors and repositories) stay.
 
 Mods with placeholders: `ci-dash`, `filetree` (notes only), `herdr-spaces-navigation`, `linear`,
 `revive`, `usage-limits`, and `app-settings/`'s `programs.json` entry.
@@ -119,13 +123,16 @@ grep -rni -e "$WORK_NAME" -e "$WORK_SLUG" -e "$WORK_GITHUB_ORG" -e "$WORK_EMAIL_
 git diff -- "$M"
 ```
 
-Read the whole diff before committing: the substitution is mechanical, and a work repository
-name in a test fixture has to become a neutral one by hand.
+Read the whole diff before committing: the substitution is mechanical, and a real repository,
+Linear key, user name or home folder in a test fixture or comment has to become a neutral one by
+hand (see Names).
 
-Known difference: when this repo was made (2026-11-10), four files on the original machine still
-named a work repository, and their repo copies use `acme/shop-api` instead:
-`herdr-spaces-navigation/{CARDS.md,test/git.test.js,test/panel.test.js}` and
-`usage-limits/test/main.test.js`. Keep the repo's versions when exporting from that machine.
+Known difference: on the original machine (2026-11-10), test fixtures, notes and a few comments
+in these mods still name real repositories, Linear keys and my home folder; the repo's copies
+use the neutral stand-ins. When exporting from that machine, keep the repo's side of those hunks
+(`git checkout -p`): `filetree/NOTES.md`, `herdr-spaces-navigation/{CARDS.md,test/*}`,
+`linear/main.js`, `pr-flow/{local.js,main.js}`, `tabs-run/{tab-names.js,test/*}`,
+`usage-limits/test/*`.
 
 ## Hard rules
 

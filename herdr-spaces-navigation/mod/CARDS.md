@@ -15,7 +15,7 @@ tab keys and branch hints.
   hover, content) starting 5 px in with square left corners (`rounded_r` only). The title row has the
   program icon, the tab name and the age. Under it there's one row per fact, in this order: Model,
   Git, PR, CI, Linear, Todos, Subagents. Each row starts with an icon, then its ID muted (`#482`, `CI`,
-  `BLO-113`) and its name, and ends with a small coloured tag on the right holding only the state.
+  `ORC-113`) and its name, and ends with a small coloured tag on the right holding only the state.
 - **Model row, always first** (added 2026-11-08, the user's ask): the model as the status line
   shows it, its effort muted after it (`Opus 5.5 · xhigh`), and `ctx N%` on the right, "ctx" quiet
   and the tag in the status line's colours (green below 50%, yellow from 50, red from 80;

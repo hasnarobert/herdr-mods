@@ -14,8 +14,8 @@ const tab = (id, o = {}) => ({ id, index: 1, name: id, named: true, active: fals
 
 function setup({ more = [], morePanes = [], front = "tb1", on = "s1" } = {}) {
   const spacesList = [
-    { id: "s1", index: 1, name: "Bloom", named: true, folder: "/r/bloom", machine: null, branch: "develop", active: on === "s1", status: "working", tabs: [
-      tab("tb1", { name: "BLO-113 requirements", active: front === "tb1", status: "working", working_since: now - 4 * MIN }),
+    { id: "s1", index: 1, name: "Orchard", named: true, folder: "/r/orchard", machine: null, branch: "develop", active: on === "s1", status: "working", tabs: [
+      tab("tb1", { name: "ORC-113 requirements", active: front === "tb1", status: "working", working_since: now - 4 * MIN }),
       tab("tb2", { name: "2", named: false, active: front === "tb2" }),
       tab("tb3", { name: "Release notes", status: "idle", settled: true, settled_at: now - 26 * 60 * MIN, active: front === "tb3" }),
     ] },
@@ -25,9 +25,9 @@ function setup({ more = [], morePanes = [], front = "tb1", on = "s1" } = {}) {
     ...more,
   ];
   const panesList = [
-    { pane: "p1", terminal: "t1", tab: "tb1", cwd: "/r/bloom", status: "working", app: "claude-code", program: claude, focused: true },
-    { pane: "p2", terminal: "t2", tab: "tb2", cwd: "/r/bloom", status: null, app: null, program: zsh, focused: false },
-    { pane: "p3", terminal: "t3", tab: "tb3", cwd: "/r/bloom", status: "idle", app: "claude-code", program: claude, focused: false },
+    { pane: "p1", terminal: "t1", tab: "tb1", cwd: "/r/orchard", status: "working", app: "claude-code", program: claude, focused: true },
+    { pane: "p2", terminal: "t2", tab: "tb2", cwd: "/r/orchard", status: null, app: null, program: zsh, focused: false },
+    { pane: "p3", terminal: "t3", tab: "tb3", cwd: "/r/orchard", status: "idle", app: "claude-code", program: claude, focused: false },
     { pane: "p4", terminal: "t4", tab: "tb4", cwd: "/r/fc", status: "blocked", app: "claude-code", program: claude, focused: false },
     ...morePanes,
   ];
@@ -39,16 +39,16 @@ function fill(h) {
   const c = h.mod.cards;
   const git = (branch, extra = []) => parseGitState([
     "# branch.oid abc123", `# branch.head ${branch}`, `# branch.upstream origin/${branch}`, "# branch.ab +2 -0",
-    "1 .M N... 100644 100644 100644 a b x.js", ...extra, "@top /r/bloom", "@common /r/bloom/.git", "@remote git@github.com:hasna/bloom.git", "@default develop",
+    "1 .M N... 100644 100644 100644 a b x.js", ...extra, "@top /r/orchard", "@common /r/orchard/.git", "@remote git@github.com:acme/orchard.git", "@default develop",
   ].join("\n"));
-  c.git.set(JSON.stringify([null, "/r/bloom"]), { state: git("blo-113-requirements"), at: Date.now(), status: "working", dirty: false });
+  c.git.set(JSON.stringify([null, "/r/orchard"]), { state: git("orc-113-requirements"), at: Date.now(), status: "working", dirty: false });
   c.git.set(JSON.stringify([null, "/r/fc"]), { state: { ...git("ci/test-db-image"), repo: "acme/shop-api" }, at: Date.now(), status: "blocked", dirty: false });
-  c.gh.set("hasna/bloom", { asked: "blo-113-requirements", at: Date.now(), running: true, branches: { "blo-113-requirements": {
+  c.gh.set("acme/orchard", { asked: "orc-113-requirements", at: Date.now(), running: true, branches: { "orc-113-requirements": {
     oid: "abc123", checks: [{ name: "build", phase: "passed" }, { name: "test", phase: "running" }],
-    pr: { number: 482, title: "Requirements for the import flow", url: "https://github.com/hasna/bloom/pull/482", state: "OPEN", isDraft: true, reviewDecision: null, mergeable: "MERGEABLE", headRefOid: "abc123" },
+    pr: { number: 482, title: "Requirements for the import flow", url: "https://github.com/acme/orchard/pull/482", state: "OPEN", isDraft: true, reviewDecision: null, mergeable: "MERGEABLE", headRefOid: "abc123" },
   } } });
-  c.teams = { keys: ["BLO"], at: Date.now() };
-  c.issues.set("BLO-113", { at: Date.now(), issue: { identifier: "BLO-113", title: "Import flow requirements", url: "https://linear.app/x/issue/BLO-113", state: { name: "In Progress", type: "started" } } });
+  c.teams = { keys: ["ORC"], at: Date.now() };
+  c.issues.set("ORC-113", { at: Date.now(), issue: { identifier: "ORC-113", title: "Import flow requirements", url: "https://linear.app/x/issue/ORC-113", state: { name: "In Progress", type: "started" } } });
   c.agent.set("t1", { at: Date.now(), status: "working", pid: 1, pidAt: Date.now(), state: { sessionId: "x", transcript: null,
     model: { model: "Opus 5.5", effort: "xhigh", context: 56 },
     tasks: [{ id: "1", subject: "Read the requirements", activeForm: "Reading", status: "completed" }, { id: "2", subject: "Write the import parser", activeForm: "Writing", status: "in_progress" }, { id: "3", subject: "Test it", activeForm: "Testing", status: "pending" }],
@@ -66,8 +66,8 @@ test("an agent tab is a card with every row, in order; other tabs don't show", a
   const order = ["model", "git", "pr", "ci", "linear", "todo", "subs"].map((k) => ids.indexOf(`card-tb1-${k}`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   const text = textOf(h.byId("card-tb1"));
-  for (const s of ["BLO-113 requirements", "4m", "Opus 5.5", "· xhigh", "ctx", "56%", "blo-113-requirements", "↑2", "1 file", "#482", "Requirements for the import flow", "Draft",
-    "CI", "1 of 2 checks", "Running", "BLO-113", "Import flow requirements", "In Progress", "Write the import parser", "1/3", "2 subagents", "2 working"]) {
+  for (const s of ["ORC-113 requirements", "4m", "Opus 5.5", "· xhigh", "ctx", "56%", "orc-113-requirements", "↑2", "1 file", "#482", "Requirements for the import flow", "Draft",
+    "CI", "1 of 2 checks", "Running", "ORC-113", "Import flow requirements", "In Progress", "Write the import parser", "1/3", "2 subagents", "2 working"]) {
     assert.ok(text.includes(s), `card shows "${s}"`);
   }
 });
@@ -122,7 +122,7 @@ test("the card of the tab you're on stands out at a glance: lighter, outlined, i
   assert.ok(lum(off.hover.bg[0]) < lum(on.calls.bg[0]), "pointing at another card doesn't make it look selected");
   assert.equal(on.hover, undefined, "the one you're on doesn't change under the pointer");
   const title = (text) => h.nodes.find((n) => n.children.includes(text));
-  assert.deepEqual(title("BLO-113 requirements").calls.text_color, [THEME.foreground]);
+  assert.deepEqual(title("ORC-113 requirements").calls.text_color, [THEME.foreground]);
   assert.notDeepEqual(title("ci-test-db-image").calls.text_color, [THEME.foreground]);
   // A row's hover still shows on the lighter card.
   assert.ok(lum(h.byId("card-tb1-git").hover.bg[0]) > lum(on.calls.bg[0]), "row hover visible on the selected card");
@@ -174,13 +174,13 @@ test("PR, CI and Linear rows tell their panel what to show, then open it", async
   fill(h);
   h.render();
   h.click("card-tb1-pr");
-  assert.equal(h.state.shared["pr-flow.open"].url, "https://github.com/hasna/bloom/pull/482");
+  assert.equal(h.state.shared["pr-flow.open"].url, "https://github.com/acme/orchard/pull/482");
   assert.deepEqual(h.state.runs.at(-2), { command: "layout.select", args: { stack: "panel-body", child: "prs" } });
   h.click("card-tb1-ci");
-  assert.deepEqual({ ...h.state.shared["ci-dash.open"], at: 0 }, { cwd: "/r/bloom", on: null, branch: "blo-113-requirements", at: 0 });
+  assert.deepEqual({ ...h.state.shared["ci-dash.open"], at: 0 }, { cwd: "/r/orchard", on: null, branch: "orc-113-requirements", at: 0 });
   assert.deepEqual(h.state.runs.at(-2), { command: "layout.select", args: { stack: "panel-body", child: "ci" } });
   h.click("card-tb1-linear");
-  assert.equal(h.state.shared["linear.open"].id, "BLO-113");
+  assert.equal(h.state.shared["linear.open"].id, "ORC-113");
   assert.deepEqual(h.state.runs.at(-2), { command: "layout.select", args: { stack: "panel-body", child: "linear" } });
 });
 
@@ -268,7 +268,7 @@ test("Alt+Down/Up go to the next or previous space in the list, never to a tab i
   const h = setup({ more: [contract], morePanes: contractPanes });
   await h.start();
   h.render();
-  await h.press(NEXT); // Bloom has two cards below its row: Down still goes to the next space
+  await h.press(NEXT); // Orchard has two cards below its row: Down still goes to the next space
   assert.deepEqual(h.state.runs.at(-1), { command: "space.select", args: { id: "s2" } });
   const mid = setup({ more: [contract], morePanes: contractPanes, on: "s2" });
   await mid.start();
@@ -285,7 +285,7 @@ test("Alt+Up on the first space and Alt+Down on the last do nothing (no going ro
   top.render();
   let before = top.state.runs.length;
   await top.press(PREV);
-  assert.deepEqual(top.state.runs.slice(before), [], "Bloom is first: Up does nothing");
+  assert.deepEqual(top.state.runs.slice(before), [], "Orchard is first: Up does nothing");
   const end = setup({ more: [{ ...contract, active: true }], morePanes: contractPanes, on: "s3" });
   await end.start();
   end.render();

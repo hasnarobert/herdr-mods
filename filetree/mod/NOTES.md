@@ -44,7 +44,7 @@ upstream releases.
 - It loads its file icons from `mods/file-icons/icons/`: keep that mod, though no layout shows it
   any more. `icons.js` is a copy of file-icons' and must stay the same.
 - The Claude Code hook is in both profiles, `~/.claude/settings.json` and
-  `~/.claude-<work>/settings.json`: `node /home/robert/.config/herdr-app/mods/filetree/bridge.mjs`
+  `~/.claude-<work>/settings.json`: `node ~/.config/herdr-app/mods/filetree/bridge.mjs` (written as an absolute path)
   on PreToolUse (Bash), PostToolUse (Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|Bash),
   PostToolUseFailure (Bash) and UserPromptSubmit, timeout 5 s. It always exits 0, so it never
   stops a tool call; a run takes about 25 ms.
