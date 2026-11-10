@@ -1,0 +1,3 @@
+#!/bin/sh
+# A stand-in for hc on a test's PATH: only `attach`, played by fake-hc.js.
+exec node "$(dirname "$0")/fake-hc.js" "$@"

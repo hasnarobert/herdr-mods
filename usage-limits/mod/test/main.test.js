@@ -1,0 +1,437 @@
+// The mod as Herdr runs it (main.js and ui.js), with Herdr's modules stood in for: what it asks
+// each Claude profile, what the bar and its hover panel show, and that they look like the rest.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { harness, walk, text, THEME, HOME } from "./harness/index.js";
+import { MOD, claudeReply } from "./_util.js";
+import { COMPACT_KEEP_PROMPT } from "../lib/claude-session.js";
+
+const USAGE = `${HOME}/.config/herdr-app/mods/usage-limits/helpers/claude-usage.sh`;
+const SESSION = `${HOME}/.config/herdr-app/mods/usage-limits/helpers/session.sh`;
+const PERSONAL = `${HOME}/.claude`, WORK = `${HOME}/.claude-<work>`;
+
+// The two accounts as the claude CLI reports them (resets still ahead, so every number shows), and
+// the focused terminal runs a work agent.
+const ahead = (hours) => new Date(Date.now() + hours * 3600e3).toISOString();
+const limits = (five, week, fable) => ({ limits: [
+  { kind: "session", percent: five, resets_at: ahead(2), scope: null },
+  { kind: "weekly_all", percent: week, resets_at: ahead(100), scope: null },
+  { kind: "weekly_scoped", percent: fable, resets_at: ahead(100), scope: { model: { id: null, display_name: "Fable" }, surface: null } },
+] });
+const PERSONAL_REPLY = claudeReply(limits(22, 17, 18));
+const WORK_REPLY = claudeReply(limits(0, 3, 0), { subscription_type: "team" });
+
+function answers(extra = {}) {
+  return (program, args) => {
+    if (program === "sh" && args[0] === USAGE && args[1] === PERSONAL) return { code: 0, stdout: PERSONAL_REPLY };
+    if (program === "sh" && args[0] === USAGE && args[1] === WORK) return { code: 0, stdout: WORK_REPLY };
+    if (program === "hc" && args[0] === "get" && args[1] === "t9") {
+      return { code: 0, stdout: JSON.stringify({ status: { app: "claude-code" }, foreground: { pid: 4242 }, cwd: "/work/shop-api" }) };
+    }
+    if (program === "sh" && args[0] === SESSION && args[2] === "4242") {
+      return { code: 0, stdout: `tokens=51000 calls=7 compactions=1 lastTrigger=auto lastPre=180000 lastPost=21000 config=${WORK}\n` };
+    }
+    return extra[`${program} ${args.join(" ")}`] ?? null;
+  };
+}
+
+test("each account is read with its own Claude config folder, personal first", async () => {
+  const h = harness({ answer: answers() });
+  await h.start();
+  const asks = h.state.execs.filter((e) => e.args[0] === USAGE);
+  assert.deepEqual(asks.map((e) => [e.program, e.args.slice(1)]), [["sh", [PERSONAL]], ["sh", [WORK]]]);
+});
+
+test("Codex is gone: nothing asks it, and the settings don't offer it", async () => {
+  const h = harness({ answer: answers() });
+  await h.start();
+  await h.click("ul-settings");
+  assert.equal(h.state.execs.some((e) => e.args.some((a) => /codex/i.test(a))), false);
+  assert.doesNotMatch(text(h.card()), /codex/i);
+});
+
+test("the bar names each account, personal then work", async () => {
+  const h = harness({ answer: answers() });
+  await h.start();
+  assert.match(text(h.byId("ul-claude")), /^Personal /);
+  assert.match(text(h.byId("ul-claude-<work>")), /^Work /);
+  assert.match(text(h.byId("ul-claude")), /\b22%.*\b17%.*\b18%/, "the personal account's own numbers");
+  assert.match(text(h.byId("ul-claude-<work>")), /\b0%.*\b3%.*\b0%/, "the work account's own numbers");
+});
+
+test("the bar is drawn like the status bar beside it", async () => {
+  const h = harness({ answer: answers() });
+  await h.start();
+  const root = h.byId("root");
+  assert.deepEqual([root.calls.bg, root.calls.border_t, root.calls.border_color], [[THEME.chrome], [1], [THEME.border]]);
+  assert.deepEqual([root.calls.px, root.calls.text_size, root.calls.text_color], [[14], [11.8], [THEME.muted]]);
+});
+
+test("the hover panel looks like the other panels: a rounded, bordered card, a title row, 26 px icon buttons", async () => {
+  const h = harness({ answer: answers() });
+  await h.start();
+  const card = h.card();
+  assert.equal(card.id, "ul-panel-body");
+  assert.deepEqual([card.calls.rounded, card.calls.bg, card.calls.border_color, card.calls.text_size], [[10], [THEME.popover], [THEME.border], [13]]);
+  assert.ok(card.calls.border_1 && card.calls.overflow_hidden && card.calls.shadow_lg);
+  const title = h.byId("ul-title");
+  assert.deepEqual([title.calls.h, title.calls.border_b], [[42], [1]]);
+  assert.match(text(title), /Usage limits/);
+  for (const id of ["ul-refresh", "ul-settings"]) assert.deepEqual(h.byId(id).calls.size, [26], id);
+});
+
+test("the panel shows each account with its plan, personal then work", async () => {
+  const h = harness({ answer: answers() });
+  await h.start();
+  const all = text(h.card());
+  assert.ok(all.indexOf("Personal") < all.indexOf("Work"));
+  assert.match(text(h.byId("ul-group-claude")), /Personal Max/);
+  assert.match(text(h.byId("ul-group-claude-<work>")), /Work Team/);
+});
+
+test("the session is looked up in both profiles, and says which one it runs in", async () => {
+  const h = harness({ answer: answers(), terminal: "t9" });
+  await h.start();
+  const ask = h.state.execs.find((e) => e.args[0] === SESSION);
+  assert.deepEqual(ask.args.slice(1), ["claude", "4242", PERSONAL, WORK]);
+  const block = text(h.byId("ul-session"));
+  assert.match(block, /This session/);
+  assert.match(block, /Work · shop-api/);
+});
+
+test("the settings rows are the Files panel's view options: a label and an accent check", async () => {
+  const h = harness({ answer: answers() });
+  await h.start();
+  await h.click("ul-settings");
+  const row = h.byId("p-claude");
+  assert.deepEqual([row.calls.h, row.calls.rounded, row.calls.text_size], [[28], [6], [12.5]]);
+  const check = walk(row).find((n) => n.src?.endsWith("/check.svg"));
+  assert.deepEqual(check?.calls.text_color, [THEME.accent]);
+  assert.match(text(h.byId("ul-title")), /What the bar shows/);
+  await h.click("ul-back");
+  assert.match(text(h.byId("ul-title")), /Usage limits/);
+});
+
+test("every icon it draws is in its folder", async () => {
+  const h = harness({ answer: answers(), terminal: "t9" });
+  await h.start();
+  const before = walk(h.state.tree);
+  await h.click("ul-settings");
+  const srcs = new Set([...before, ...walk(h.state.tree)].filter((n) => n.src && !n.image).map((n) => n.src));
+  assert.ok(srcs.size > 0);
+  for (const src of srcs) {
+    assert.match(src, /^mods\/usage-limits\//, src);
+    assert.ok(existsSync(join(MOD, src.replace(/^mods\/usage-limits\//, ""))), `${src} is missing`);
+  }
+});
+
+test("ui.js is the Review panel's, apart from the folder its icons come from", () => {
+  const ours = readFileSync(join(MOD, "ui.js"), "utf8");
+  const theirs = readFileSync(join(MOD, "..", "annotator", "ui.js"), "utf8");
+  assert.equal(ours, theirs.replace("mods/annotator/", "mods/usage-limits/"));
+});
+
+// ---- the focused Claude session, left of the meters ----
+
+const REQUEST = `${HOME}/.config/herdr-app/mods/usage-limits/helpers/claude-request.sh`;
+const TYPIST = `${HOME}/.config/herdr-app/mods/usage-limits/helpers/type-into.py`;
+const STATUS_FILE = (id) => `${HOME}/.local/state/claude-statusline/${id}.json`;
+const MODELS_REPLY = JSON.stringify({ type: "control_response", response: { subtype: "success", response: { models: [
+  { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
+  { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", description: "For complex work", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
+  { value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5", description: "Most efficient", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
+  { value: "claude-opus-4-6", resolvedModel: "claude-opus-4-6", displayName: "Opus 4.6", description: "Older", supportedEffortLevels: ["low", "high", "max"] },
+] } } });
+const status = (model, id, effort, pct) => JSON.stringify({ session_id: "sess-w", model: { id, display_name: model }, effort: { level: effort }, context_window: { used_percentage: pct } });
+
+// The focused terminal (t9) runs a work session (pid 4242 → session sess-w) on Sonnet 5.5, high, 42%.
+function session({ agent = "idle", watch = false } = {}) {
+  const base = answers();
+  let h = null;
+  const answer = (program, args) => {
+    const extra = h?.state.hcGet?.[args[1]];
+    if (program === "hc" && args[0] === "get" && extra) return { code: 0, stdout: JSON.stringify(extra) };
+    if (program === "sh" && args[0] === REQUEST && args[2] === "initialize") return { code: 0, stdout: MODELS_REPLY };
+    // The typist (helpers/type-into.py) answers as state.typist says: a change that went in, unless a test says otherwise.
+    if (program === "python3" && args[1] === TYPIST) return h?.state.typistRan ?? { code: 0, stdout: `${JSON.stringify(h?.state.typist ?? { ok: true, shown: true, confirmed: false, defaults: null })}\n` };
+    return base(program, args);
+  };
+  const files = {
+    [`${WORK}/sessions/4242.json`]: JSON.stringify({ pid: 4242, sessionId: "sess-w" }),
+    [STATUS_FILE("sess-w")]: status("Sonnet 5.5", "claude-sonnet-5-5", "high", 42),
+  };
+  h = harness({ answer, terminal: "t9", files, agents: [{ address: "t9", status: agent, app: "claude-code" }], watch });
+  return h;
+}
+// What was typed: the typist's arguments for each click, and the terminal and text among them.
+const typed = (h) => h.state.execs.filter((e) => e.program === "python3" && e.args[1] === TYPIST).map((e) => e.args);
+const arg = (a, name) => (a.includes(name) ? a[a.indexOf(name) + 1] : null);
+const sends = (h) => typed(h).map((a) => [arg(a, "--terminal"), arg(a, "--text")]);
+
+test("the focused session's model, effort and context sit on the bar, left of the usage meters", async () => {
+  const h = session();
+  await h.start();
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%");
+  const root = h.byId("root");
+  const at = (pred) => root.children.findIndex((c) => walk(c).some(pred));
+  assert.ok(at((n) => n.id === "ul-control") < at((n) => n.hoverCard), "left of the meters");
+  const hover = h.nodes.find((n) => n.hoverCard);
+  assert.equal(walk({ ...hover, card: null }).some((n) => n.id === "ul-control"), false, "hovering it doesn't open the limits panel");
+});
+
+test("no Claude session in the focused terminal, nothing on the bar for it", async () => {
+  const h = harness({ answer: answers(), terminal: "t5" });
+  await h.start();
+  assert.equal(h.byId("ul-control"), undefined);
+});
+
+test("each account is asked once which models it offers", async () => {
+  const h = session();
+  await h.start();
+  const asks = h.state.execs.filter((e) => e.args[0] === REQUEST && e.args[2] === "initialize");
+  assert.deepEqual(asks.map((e) => e.args[1]), [PERSONAL, WORK]);
+});
+
+test("the model menu lists the account's models, the one in use checked; picking one types /model into that session", async () => {
+  const h = session();
+  await h.start();
+  await h.open("ul-model");
+  const menu = text(h.byId("ul-model-menu"));
+  assert.match(menu, /Opus 5\.5.*Sonnet 5\.5.*Older.*Opus 4\.6/);
+  assert.ok(walk(h.byId("m-sonnet")).some((n) => n.src?.endsWith("/check.svg")), "Sonnet is in use");
+  assert.equal(walk(h.byId("m-opus")).some((n) => n.src?.endsWith("/check.svg")), false);
+  await h.click("m-opus");
+  assert.deepEqual(sends(h), [["t9", "/model opus"]]);
+  assert.deepEqual(typed(h).map((a) => [a[0], arg(a, "--kind"), arg(a, "--confirm"), arg(a, "--settings")]), [["-I", "switch", "Opus 5.5", `${WORK}/settings.json`]],
+    "Python isolated; a switch, its question answered for that model, the work profile's saved default put back");
+});
+
+test("the effort menu has the levels of the model in use; picking one types /effort", async () => {
+  const h = session();
+  await h.start();
+  await h.open("ul-effort");
+  const menu = text(h.byId("ul-effort-menu")).replace(/\s+/g, " ");
+  assert.match(menu, /^Effort Sonnet 5\.5 low medium high xhigh max /);
+  assert.match(menu, /default for new sessions/, "it says what Claude Code keeps");
+  assert.ok(walk(h.byId("e-high")).some((n) => n.src?.endsWith("/check.svg")));
+  await h.click("e-max");
+  assert.deepEqual(sends(h), [["t9", "/effort max"]]);
+  assert.deepEqual([arg(typed(h)[0], "--kind"), arg(typed(h)[0], "--confirm"), arg(typed(h)[0], "--settings")], ["switch", null, `${WORK}/settings.json`]);
+});
+
+test("the context menu compacts, plainly or keeping the work", async () => {
+  const h = session();
+  await h.start();
+  await h.open("ul-context");
+  assert.match(text(h.byId("ul-context-menu")), /42%.*Compact.*Compact, keep the work/);
+  await h.click("c-compact");
+  await h.open("ul-context");
+  await h.click("c-keep");
+  assert.deepEqual(sends(h), [["t9", "/compact"], ["t9", `/compact ${COMPACT_KEEP_PROMPT}`]]);
+  assert.deepEqual(typed(h).map((a) => [arg(a, "--kind"), arg(a, "--settings")]), [["compact", null], ["compact", null]], "a compaction saves no default");
+});
+
+test("a change that went in, its default put back, says nothing", async () => {
+  const h = session();
+  h.state.typist = { ok: true, shown: true, confirmed: true, defaults: { restored: true } };
+  await h.start();
+  await h.open("ul-effort");
+  await h.click("e-max");
+  assert.deepEqual(sends(h), [["t9", "/effort max"]]);
+  assert.deepEqual(h.state.toasts, []);
+});
+
+test("text in the box and a prompt stashed already: the typist types nothing, and a note says why", async () => {
+  const h = session();
+  h.state.typist = { ok: false, reason: "draft", message: "There's text in Claude's box and a prompt stashed already, so nothing was typed." };
+  await h.start();
+  await h.open("ul-model");
+  await h.click("m-opus");
+  assert.equal(h.state.toasts.length, 1);
+  assert.equal(h.state.toasts[0].level, "warning");
+  assert.match(h.state.toasts[0].title, /prompt/i);
+  assert.match(h.state.toasts[0].body, /prompt stashed already/);
+});
+
+test("while Claude works, the model and effort still change (from its next request), compaction waits", async () => {
+  const h = session({ agent: "working" });
+  await h.start();
+  await h.open("ul-context");
+  assert.equal(h.byId("c-keep").events.on_click, undefined);
+  assert.match(text(h.byId("ul-context-menu")), /stops working/);
+  await h.open("ul-effort");
+  await h.click("e-max");
+  await h.open("ul-model");
+  await h.click("m-opus");
+  assert.deepEqual(sends(h), [["t9", "/effort max"], ["t9", "/model opus"]], "typed without waiting for idle");
+});
+
+test("while Claude asks you something, nothing can be picked, and the menus say why", async () => {
+  const h = session({ agent: "blocked" });
+  await h.start();
+  for (const [menu, row] of [["ul-model", "m-opus"], ["ul-effort", "e-max"], ["ul-context", "c-compact"]]) {
+    await h.open(menu);
+    assert.equal(h.byId(row).events.on_click, undefined, row);
+    assert.match(text(h.byId(`${menu}-menu`)), /asking you something/);
+  }
+});
+
+test("the bar follows the session's status line as it changes", async () => {
+  const h = session();
+  await h.start();
+  h.state.files[STATUS_FILE("sess-w")] = status("Opus 5.5", "claude-opus-5-5", "max", 43);
+  await h.elapse(15000);
+  assert.equal(text(h.byId("ul-control")), "Opus 5.5 max ctx 43%");
+});
+
+test("focusing another Claude session shows that session's model, effort and context", async () => {
+  const h = session();
+  h.state.files[`${PERSONAL}/sessions/5151.json`] = JSON.stringify({ pid: 5151, sessionId: "sess-p" });
+  h.state.files[STATUS_FILE("sess-p")] = JSON.stringify({ session_id: "sess-p", model: { id: "claude-opus-5-5", display_name: "Opus 5.5" }, effort: { level: "xhigh" }, context_window: { used_percentage: 7 } });
+  await h.start();
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%");
+  h.state.agents.push({ address: "t3", status: "idle", app: "claude-code" });
+  h.state.hcGet = { t3: { status: { app: "claude-code" }, foreground: { pid: 5151 }, cwd: "/home/someone/repos" } };
+  await h.focus("t3");
+  assert.equal(text(h.byId("ul-control")), "Opus 5.5 xhigh ctx 7%");
+});
+
+test("a session whose status line hasn't written yet shows up the moment it does", async () => {
+  const h = session({ watch: true });
+  delete h.state.files[STATUS_FILE("sess-w")];
+  await h.start();
+  assert.equal(h.byId("ul-control"), undefined, "nothing known yet");
+  h.state.files[STATUS_FILE("sess-w")] = status("Sonnet 5.5", "claude-sonnet-5-5", "high", 42);
+  await h.changed();
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%", "without waiting for the 15 s re-check");
+});
+
+test("the session sits at the far left of the bar, then the usage meters", async () => {
+  const h = session();
+  await h.start();
+  const root = h.byId("root");
+  assert.deepEqual(root.calls.justify_start, [], "the bar's content starts at the left");
+  assert.equal(walk(root.children[0]).some((n) => n.id === "ul-control"), true, "first thing on the bar");
+  assert.deepEqual(h.nodes.find((n) => n.hoverCard).calls.anchor, ["bottom_left"], "the limits panel opens above them, from their left");
+});
+
+test("an icon says it's the focused terminal's Claude session, and which account", async () => {
+  const h = session();
+  await h.start();
+  const mark = h.byId("ul-session-icon");
+  assert.ok(walk(mark).some((n) => n.src === "mods/usage-limits/square-terminal.svg"));
+  assert.match(mark.calls.tooltip[0], /Claude session in the focused terminal.*Work/);
+  assert.equal(walk(h.byId("ul-control"))[1].id, "ul-session-icon", "before the model");
+});
+
+test("the ctx word is quiet like the limits' 5h; only the percent wears the level's colour", async () => {
+  const h = session();
+  await h.start();
+  const nodes = walk(h.byId("ul-context"));
+  const word = nodes.find((n) => n.children.includes("ctx"));
+  assert.ok(word, "ctx is its own element");
+  assert.deepEqual([word.calls.text_size, word.calls.text_color], [[10.5], [THEME.dim]], "as the limits' 5h label");
+  const value = nodes.find((n) => n.children.includes("42%"));
+  assert.ok(value && !value.children.includes("ctx"), "the percent is apart from the word");
+  assert.deepEqual(h.byId("ul-context-face").calls.text_color, [THEME.ansi2], "42%: green, as the status line");
+});
+
+test("small centred dots separate model, effort and context", async () => {
+  const h = session();
+  await h.start();
+  const parts = h.byId("ul-control").children.map((c) => (c.__data ?? c).id);
+  assert.deepEqual(parts, ["ul-session-icon", "ul-model", "ul-sep-1", "ul-effort", "ul-sep-2", "ul-context"]);
+  for (const id of ["ul-sep-1", "ul-sep-2"]) {
+    const dot = h.byId(id);
+    assert.deepEqual([dot.calls.size, dot.calls.rounded, dot.calls.bg], [[3], [2], [THEME.dim]], id);
+  }
+  assert.deepEqual(h.byId("ul-control").calls.items_center, [], "vertically centred");
+});
+
+test("the menus are cards like the limits panel: a title row, sections between lines", async () => {
+  const h = session();
+  await h.start();
+  for (const id of ["ul-model", "ul-effort", "ul-context"]) {
+    await h.open(id);
+    const menu = h.byId(`${id}-menu`);
+    assert.deepEqual([menu.calls.rounded, menu.calls.bg, menu.calls.border_color], [[10], [THEME.popover], [THEME.border]], id);
+    assert.ok(menu.calls.border_1 && menu.calls.shadow_lg && menu.calls.overflow_hidden, id);
+    const title = h.byId(`${id}-title`);
+    assert.deepEqual([title.calls.h, title.calls.border_b], [[42], [1]], id);
+  }
+  await h.open("ul-model");
+  assert.match(text(h.byId("ul-model-title")), /^Model Work /);
+  assert.deepEqual(h.byId("ul-model-older").calls.border_t, [1], "older models below a line");
+  assert.deepEqual(h.byId("ul-model-note").calls.border_t, [1], "the note below a line");
+  await h.open("ul-effort");
+  assert.match(text(h.byId("ul-effort-title")), /^Effort Sonnet 5\.5/);
+  await h.open("ul-context");
+  assert.match(text(h.byId("ul-context-title")), /^Context .*42%/);
+  assert.ok(walk(h.byId("ul-context-title")).some((n) => n.calls.h?.[0] === 4 && n.calls.rounded?.[0] === 2), "a context bar in the title");
+  assert.match(text(h.byId("c-keep")), /Compact, keep the work .+/, "with what it keeps, on its own line");
+});
+
+test("the typist's refusals become notes, in its words", async () => {
+  const cases = [
+    [{ ok: false, reason: "blocked", message: "Claude is asking you something in that session. Answer it first." }, "warning", /^Not typed$/, /asking you something/],
+    [{ ok: false, reason: "unknown", message: "Claude isn't showing its prompt box (a dialog or a menu is open), so nothing was typed." }, "warning", /isn't at its prompt/, /dialog or a menu/],
+    [{ ok: false, reason: "gone", message: "t9 isn't a live terminal any more (not_found)." }, "warning", /gone/, /not_found/],
+    [{ ok: false, reason: "attach", message: "t9: unavailable" }, "error", /Couldn't type/, /unavailable/],
+  ];
+  for (const [typist, level, title, body] of cases) {
+    const h = session();
+    h.state.typist = typist;
+    await h.start();
+    await h.open("ul-effort");
+    await h.click("e-max");
+    assert.equal(h.state.toasts.length, 1, typist.reason);
+    assert.equal(h.state.toasts[0].level, level, typist.reason);
+    assert.match(h.state.toasts[0].title, title, typist.reason);
+    assert.match(h.state.toasts[0].body, body, typist.reason);
+  }
+});
+
+test("the typist crashing (not its JSON) is an error note with its last words", async () => {
+  const h = session();
+  h.state.typistRan = { code: 1, stdout: "", stderr: "Traceback (most recent call last):\n  File x\nModuleNotFoundError: No module named pty\n" };
+  await h.start();
+  await h.open("ul-effort");
+  await h.click("e-max");
+  assert.equal(h.state.toasts.length, 1);
+  assert.equal(h.state.toasts[0].level, "error");
+  assert.match(h.state.toasts[0].body, /ModuleNotFoundError/);
+});
+
+test("a change Claude hasn't shown yet says so, so it isn't clicked twice blindly", async () => {
+  const h = session();
+  h.state.typist = { ok: true, shown: false, confirmed: false, defaults: null };
+  await h.start();
+  await h.open("ul-context");
+  await h.click("c-compact");
+  assert.equal(h.state.toasts.length, 1);
+  assert.equal(h.state.toasts[0].level, "info");
+  assert.match(h.state.toasts[0].title, /hasn't shown it yet/);
+});
+
+test("a saved default that couldn't be put back says so", async () => {
+  const h = session();
+  h.state.typist = { ok: true, shown: true, confirmed: false, defaults: { restored: false, error: "EACCES: settings.json" } };
+  await h.start();
+  await h.open("ul-model");
+  await h.click("m-opus");
+  assert.equal(h.state.toasts.length, 1);
+  assert.equal(h.state.toasts[0].level, "warning");
+  assert.match(h.state.toasts[0].title, /wasn't put back/);
+  assert.match(h.state.toasts[0].body, /EACCES/);
+});
+
+test("the model and effort menus say only this session changes: the saved default comes back", async () => {
+  const h = session();
+  await h.start();
+  await h.open("ul-model");
+  assert.match(text(h.byId("ul-model-note")), /default Claude saves for new sessions is put back/);
+  await h.open("ul-effort");
+  assert.match(text(h.byId("ul-effort-note")), /default for new sessions stays as it was/);
+});

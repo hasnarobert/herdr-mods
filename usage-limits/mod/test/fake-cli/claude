@@ -1,0 +1,15 @@
+#!/bin/sh
+# Test double for the claude CLI: a banner, an unrelated stream event, then
+# the control_response for the request it reads, with the CLAUDE_CONFIG_DIR and arguments it was
+# started with; an `initialize` request gets a short model list instead. HANG=1: never answers.
+echo "Welcome to fake claude"
+echo '{"type":"system","subtype":"init"}'
+if [ "$HANG" = "1" ]; then exec sleep 60; fi
+read -r line
+id=$(printf '%s' "$line" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+case "$line" in *'"subtype":"initialize"'*)
+  printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"config_dir":"%s","models":[{"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus 5.5","supportedEffortLevels":["low","high"]}]}}}\n' "$id" "${CLAUDE_CONFIG_DIR:-}"
+  exec sleep 60 ;;
+esac
+printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"subscription_type":"max","config_dir":"%s","argv":"%s","rate_limits":{"limits":[]}}}}\n' "$id" "${CLAUDE_CONFIG_DIR:-}" "$*"
+exec sleep 60

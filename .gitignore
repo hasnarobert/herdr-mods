@@ -1,0 +1,6 @@
+# Written into each mod folder by Herdr (gpui-shell) for editors; not part of a mod.
+gpui-kit.d.ts
+jsconfig.json
+
+__pycache__/
+node_modules/

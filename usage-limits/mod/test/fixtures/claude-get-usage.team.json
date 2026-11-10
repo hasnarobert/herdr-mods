@@ -1,0 +1,17 @@
+{
+  "type": "control_response",
+  "response": {
+    "subtype": "success",
+    "request_id": "herdr-usage-limits",
+    "response": {
+      "subscription_type": "team",
+      "rate_limits": {
+        "limits": [
+          { "kind": "session", "percent": 0, "resets_at": null, "scope": null },
+          { "kind": "weekly_all", "percent": 3, "resets_at": "2026-11-11T12:00:00.409442+00:00", "scope": null },
+          { "kind": "weekly_scoped", "percent": 0, "resets_at": "2026-11-11T12:00:00+00:00", "scope": { "model": { "id": null, "display_name": "Fable" }, "surface": null } }
+        ]
+      }
+    }
+  }
+}

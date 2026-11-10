@@ -1,0 +1,158 @@
+# Agent cards: design, data and build notes (2026-11-08)
+
+The user's design, chosen from mockups (brainstorm companion, session 4f9948a7): in the Spaces
+panel, each **agent tab row** becomes a card. Everything else in this mod stays as it is: folders
+and their rules and colours, machines, worktrees under their checkout, tab rows, rename, menus, drag,
+tab keys and branch hints.
+
+## Decisions (the user's)
+
+- Layout **"D + status on the right"**: a card with a 5 px left bar in the agent's state colour,
+  shaped as in the mockup: rounded where it meets the card's edge, straight on the inside (the
+  user's asks, in turn: no square ends, then not curved inside either, and thicker than 3, twice: 5).
+  GPUI doesn't clip children to rounded corners, so the card is two layers: its whole rounded
+  shape (7) in the state colour (`edge`, which breathes), and over it the body (background,
+  hover, content) starting 5 px in with square left corners (`rounded_r` only). The title row has the
+  program icon, the tab name and the age. Under it there's one row per fact, in this order: Model,
+  Git, PR, CI, Linear, Todos, Subagents. Each row starts with an icon, then its ID muted (`#482`, `CI`,
+  `BLO-113`) and its name, and ends with a small coloured tag on the right holding only the state.
+- **Model row, always first** (added 2026-11-08, the user's ask): the model as the status line
+  shows it, its effort muted after it (`Opus 5.5 · xhigh`), and `ctx N%` on the right, "ctx" quiet
+  and the tag in the status line's colours (green below 50%, yellow from 50, red from 80;
+  `cards/model.js`, following mods/usage-limits). From
+  `~/.local/state/claude-statusline/<session>.json`, read on the agent's 3 s / 20 s cycle; Claude
+  agents only. Nothing to click.
+- **Activity: the breathing border.** While the agent works, its border fades 1 → 0.25 → 1 every
+  2.2 s (`loop("opacity")`, native). Nothing else moves; "needs you" is still.
+- Colours: border = theme `working` / `blocked` / `done` / `idle`; dashed `unknown` before the
+  agent reports a status. A settled tab folds to one faded line (opacity .5).
+  The tab you're on stands out (the user found a barely lighter shade too subtle): the active
+  space row's own highlight (raised), a hairline on its top, right and bottom, and a bright title;
+  the other cards' titles are muted. Every card has the hairline, so nothing shifts as the
+  selection moves (it matches their background).
+- Rows appear only when there is something to show (no repo: no git/PR/CI; no PR: no PR row…).
+- **Only agent tabs show** (2026-11-08, the user's ask: "I only want to see the agents"). Tabs
+  without an agent (a terminal, a script run, Vim) aren't listed; a space with no agent is its row
+  alone, without the chevron that folds tabs.
+- **Keys** (2026-11-08, the user's: "only alt + arrow"; keys.json `layout:main-navigation`):
+  Alt+Down/Up (`herdr-spaces-navigation.next/.prev`) go to the next/previous space down the list
+  as it shows, never to a card in it, and stop at either end (the user's ask). Alt+Right/Left
+  (`.next-tab/.prev-tab`) go to the next/previous tab in the space in front, in the tab bar's
+  order (hidden tabs too), and stop at either end; one tab: nothing (`nextStop`, `nextTab` in
+  logic.js). Alt+Left/Right were `pane.go:left/right` (global); Alt+H/L still are.
+- Clicks: Git row → Git panel on the agent's terminal; PR row → PRs panel at that PR; CI row →
+  CI panel filtered to the branch; Linear row → Linear panel at the issue; the card itself → the
+  tab (as before: double-click renames, right-click menu, drag).
+- Todos: the item in hand, `done/total` tag, a 2 px bar under the row; **hover shows the whole
+  list** (HoverCard). All done: "All N done", green tag, full green bar.
+- Subagents: one row, `N subagents` + most urgent state tag (`2 working`, `1 needs you`, `done`)
+  and a chevron; **click unfolds** one line per subagent (status dot, breathing while working; name;
+  what it does; age). **No hover summary** (the user dropped it).
+- Worktree agents: the Git row adds `· worktree`; `merged` (purple) when the branch is merged.
+
+## Row states (from the approved sheet)
+
+- Git: `↑2 · 4 files` (ahead and/or uncommitted), `clean`, `↓3` (behind, red arrow), `↑2 ↓5`
+  (diverged), `not pushed` (no upstream), op stopped (warn icon red, "Rebasing" / "Merging" /
+  "Cherry-picking" / "Reverting", tag `Conflicts` red or `Paused` yellow), detached (`detached at
+  3f9c2a1`), worktree (`· worktree`), `merged` (purple: PR merged and nothing new, or upstream gone
+  and HEAD in the default branch).
+- PR: Draft (grey), Open (green), Approved (green), Changes (red, changes requested), Conflicts
+  (red, mergeable CONFLICTING), Merged (purple), Closed (grey tag, red icon). No PR lookup on the
+  repo's default branch (an old merged PR would show).
+- CI count (confirmed by the user 2026-11-09, keep it): GitHub's statusCheckRollup for the branch's tip
+  on GitHub, i.e. every job of every workflow the push (or PR) started, matrix entries each, plus
+  outside services' commit statuses (Expo EAS), skipped ones left out; not steps, and not scheduled,
+  manual or workflow_run runs (GitHub leaves those out of the rollup).
+- CI (check runs + status contexts on the branch's remote tip): Running `X of N checks` (yellow),
+  Passed `N checks` (green), Failed `<first failing> +K` (red), Queued (grey), Cancelled (grey).
+- Linear (by state type): Backlog, Todo, In Progress (started, yellow), In Review (a started state
+  named like review, green), Done (purple), Canceled (grey, title struck through).
+- Todos: `3/7` (grey tag, yellow bar), `0/5`, `All 7 done` (`7/7` green, green bar).
+- Subagents: `2 working` (yellow), `1 needs you` (red), `done` (blue).
+
+## Data
+
+- Git: `helpers/git-state.sh <cwd>` (one exec): `git status --porcelain=v2 --branch` plus marker
+  lines: `@top`, `@common` (worktree when the common dir isn't `<top>/.git`), `@op`, `@remote`
+  (origin URL), `@default` (origin/HEAD), `@merged` (upstream gone and HEAD in the default branch).
+  Refreshed when the agent's status changes, every 15 s while it works and every 60 s otherwise.
+- PR + CI: one `gh api graphql` per GitHub repo, every branch shown in it as aliases:
+  `repository { ref(qualifiedName) { target { ... on Commit { oid statusCheckRollup { state
+  contexts(first:100) { CheckRun{name status conclusion} StatusContext{context state} } } } } }
+  pullRequests(headRefName, first:1, states:[OPEN,MERGED,CLOSED], orderBy CREATED_AT DESC) {
+  number title url state isDraft reviewDecision mergeable headRefOid } }`. Every 45 s, or every
+  20 s while a check is running.
+- Linear: `linear api` (the CLI the Linear panel uses; it keeps its own login). Team keys once a
+  day (`teams { nodes { key } }`), then `issue(id:)` per key, aliased, every 120 s. The key comes
+  from the branch name, then the tab name, then the PR title (only workspace team keys count).
+- Agent's own work (Claude Code, this computer): `hc get <terminal>` gives the foreground pid →
+  `helpers/agent-state.sh <pid> ~/.claude ~/.claude-<work>` → `<profile>/sessions/<pid>.json` (the
+  session id and cwd) → the tasks in `<profile>/tasks/<session>/*.json`, the subagents in
+  `<profile>/projects/<proj>/<session>/subagents/agent-*.meta.json` (no `finished` while running,
+  `"finished": true` after; checked live) with the jsonl mtimes. If the tasks folder is empty, the
+  TaskCreate/TaskUpdate/TodoWrite lines replayed from the transcript (grep -F, then parsed). Subagents shown:
+  running, or finished within 15 min. A running one with no write for 10 min counts as stopped.
+  Herdr children (`terminals()` with `parent` = the agent's terminal) are subagents too.
+  Every 3 s while working, 20 s otherwise.
+- Remote machines: git through `exec(..., { on })`; no todos or subagents (their files are remote).
+
+## Panels (hooks added to the user's copies)
+
+- Git: `pane.focus {pane}` on the agent, then `layout.select {stack: "panel-body", child}` +
+  `layout.show {id: "panel"}`. When the tab is in another space, the panel opens 300 ms after
+  `tab.select`, because tabs-run restores each space's own panel on a switch (see syncPanel).
+- PRs (`mods/pr-flow`): new shared `pr-flow.open` `{ url, at }`, read in render (like Linear's
+  `linear.open`): opens that PR's details.
+- CI (`mods/ci-dash`): new shared `ci-dash.open` `{ cwd, branch, at }`: once its repo is resolved
+  for that folder, filters Runs to that branch (follow off).
+- Linear: the existing `linear.open` `{ id, at }`.
+
+## Files
+
+- `cards/color.js`: mix(a, b, amount) on hex colours.
+- `cards/git.js`: parseGitState, gitRow.
+- `cards/github.js`: branchesQuery, parseBranches, prRow, ciRow.
+- `cards/linear.js`: issueKey, issuesQuery, parseIssues, linearRow.
+- `cards/agent.js`: parseAgentState, replayTasks, todoRow, subagentsRow, subagentLines.
+- `cards/card.js`: cardModel (state, border tone, age, rows), age().
+- `cards/view.js`: drawing (gpui).
+- `cards/data.js`: the refresh loops (exec, caches).
+- `helpers/git-state.sh`, `helpers/agent-state.sh`.
+- `icons/*.svg`: the row icons (one colour, tinted).
+- `test/*.test.js`: node --test --test-reporter=spec test/*.test.js (from this folder);
+  `test/panel.test.js` drives main.js through `test/harness` (stand-ins for Herdr's modules).
+
+## Progress
+
+- [x] color + git parsing/rows (tests)
+- [x] github query/parse/rows (tests; query checked live against a work repository)
+- [x] linear key/parse/rows (tests; `linear api` checked live: a missing issue nulls the whole answer)
+- [x] agent state, task replay, todo + subagent rows (tests)
+- [x] card model (tests), cardTargets, prBranch/ciBranch (CI on the default branch, PRs never there)
+- [x] helpers (tests against a throwaway repo and a fake profile; run on the real repos)
+- [x] data loops + view + main.js wiring (test/panel.test.js through test/harness)
+- [x] pr-flow and ci-dash hooks
+- [x] live check of the todo and subagent rows on a real Claude session (a staged task list and a
+      background subagent on this session's own card, then removed)
+- [x] notes, memory
+
+## Found while building
+
+- `hc(["get", t])` from a mod gave no usable answer; `exec("hc", ["get", t])` does (as usage-limits).
+- Saving any file in the mod folder reloads it and empties the caches: wait ~10 s before a shot.
+- Long-lived branches keep old PRs (develop's closed release PR #1): merged/closed PRs show only
+  while the branch is still the PR's head.
+- Not checked live (needs the pointer): the todo row's hover card and the unfolded subagents. The
+  harness covers what they draw and do.
+- Clicks were tested in the harness, not in the user's window (switching tabs and panels there
+  would interrupt them).
+
+## Undo
+
+Restore `herdr-spaces-navigation`, `pr-flow` and `ci-dash` from
+`~/.local/state/herdr-mod-backups/2026-11-08-agent-cards/`.
+Only the Alt+arrow keys: restore `main.js`, `logic.js`, `CARDS.md`, `test/` and `~/.config/herdr-app/keys.json`
+from `~/.local/state/herdr-mod-backups/2026-11-08-alt-arrows/`.
+Only the agents-only listing: restore `main.js`, `logic.js`, `CARDS.md` and `test/panel.test.js` from
+`~/.local/state/herdr-mod-backups/2026-11-08-agents-only/`.

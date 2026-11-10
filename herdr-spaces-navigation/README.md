@@ -1,0 +1,83 @@
+# herdr-spaces-navigation
+
+**Goal** — The Spaces sidebar: spaces in folders, and under each space its agent tabs as cards.
+A card shows the agent's state (a left bar in the state colour, breathing while it works) and
+one row each for its model, git, PR, CI, Linear issue, todos and subagents. Each row opens its
+panel. Alt+arrows move between spaces and tabs.
+
+**Applies to** — `~/.config/herdr-app/mods/herdr-spaces-navigation/`; the layout's `spaces`
+block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared state, below).
+
+**Status** — [carlosgarciapuerta/herdr-spaces-navigation](https://github.com/carlosgarciapuerta/herdr-spaces-navigation)
+(a fork of Herdr's shipped `spaces` 0.1.10, with [herdr-space-folders](https://github.com/jankeesvw/herdr-space-folders)'
+folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09. Captured
+2026-11-10 (herdr-app 0.1.13); its 82 tests pass. Not yet installed on a fresh machine from
+this repo.
+
+**Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
+status line hook (the model row); `git/`, `pr-flow/`, `ci-dash/`, `linear/` (the rows open
+them); `app-settings/`.
+
+---
+
+## Why
+
+I want each agent's git, PR, CI and issue state at a glance, and to jump to the right panel
+from it. No gallery mod did this. I chose the design from mockups, and these are my decisions
+(`mod/CARDS.md` has all of them, with the data sources, refresh rates, files and tests):
+
+- **Only agent tabs show.** Terminals, script runs and Vim tabs are hidden; a space with no agent
+  is its row alone, without a fold chevron.
+- **The card**: a 5 px left bar in the agent's state colour, rounded where it meets the card's
+  edge and straight inside; it breathes (opacity 1 → 0.25, 2.2 s) while the agent works, and
+  nothing else moves. Rows: Model (always first: model, effort, `ctx N%` in the status line's
+  colours), Git, PR, CI, Linear, Todos (hover shows the whole list), Subagents (click unfolds).
+- **Clicks**: Git row → Git panel; PR row → PRs panel at that PR (shared `pr-flow.open`); CI row
+  → CI panel filtered to the branch (`ci-dash.open`); Linear row → Linear panel at the issue
+  (`linear.open`).
+- **The CI count is as I want it**: GitHub's `statusCheckRollup` for the branch's head commit,
+  meaning every job of every workflow the push (or PR) started, matrix entries each, plus
+  outside services' commit statuses, minus skipped ones. Not steps, and not scheduled, manual or
+  `workflow_run` runs. Don't "fix" it.
+- **Keys**: Alt+Up/Down go to the previous/next space in the list (never a card), Alt+Left/Right
+  to the previous/next tab in the space in front (in tab-bar order, hidden tabs too); both stop at
+  the ends. Bound in `keys/`.
+- **No Agents panel**: the cards show every agent and its status, so the layout's sidebar holds
+  only this mod.
+
+## Apply
+
+1. **Copy** the mod and **fill in the names** (CLAUDE.md): `cards/data.js` reads the work
+   profile's folder (`~/.claude-<work>`); `CARDS.md` and some tests mention it too.
+2. Wiring is in `layout/main-navigation.json`: block `spaces` (weight 1, min 90) alone in the
+   sidebar's `sidebar-lists` column. The keys are in `keys/`.
+3. **Folders** (optional, mine): two folders, made from the sidebar (right-click), with spaces
+   dragged into them rather than collected by rules:
+   - **Work**, colour `ansi3`
+   - **Personal**, colour `ansi2`
+
+   They live in shared state (`space-folders` in `shared.json`), not in a file this repo keeps.
+
+## Verify
+
+```bash
+H=~/.config/herdr-app
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 82 pass
+herdr-app check $H/mods/herdr-spaces-navigation
+grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
+herdr-app status | grep errors                                                          # errors: []
+```
+
+By eye (after `layout/` and `keys/`): each space lists only its agent tabs, as cards; a
+working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows.
+Don't click cards in my window to test them; `test/panel.test.js` drives clicks and keys
+through `test/harness/`.
+
+## Gotchas
+
+- Saving any file in the mod folder reloads it and empties its caches: wait about 10 s before
+  judging the cards.
+- `cards/model.js` mirrors `usage-limits/`' status parsing and ctx colours; change them together.
+- The header of `mod/main.js` points to `LICENSE-APACHE` and `NOTICE`, which aren't in the
+  folder (they weren't on the original machine either). Take them from upstream before
+  publishing this mod anywhere.
