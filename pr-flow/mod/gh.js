@@ -1,5 +1,7 @@
 // Every call here only reads, with two exceptions you start yourself: `comment`, when you send a
 // comment on a diff line, and `merge`, when the `merge` prop is set and you press the button twice.
+// (Local: `merge` also runs from the merge button's Confirm, with `--admin` only when you ticked
+// "bypass rules".)
 // `exec` is the app's: (command, args, options) => Promise<{code, stdout, stderr}>.
 const PR_FIELDS = [
   'number', 'title', 'body', 'url', 'state', 'isDraft', 'headRefName', 'headRefOid', 'baseRefName',
@@ -8,7 +10,7 @@ const PR_FIELDS = [
 ].join(',');
 
 const THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod pullRequest(number:$number){
-  viewerCanUpdateBranch
+  viewerCanUpdateBranch viewerCanMergeAsAdmin
   reviewThreads(first:100){nodes{isResolved isOutdated path line diffSide comments(first:20){nodes{author{login} body}}}}
   commits(last:1){totalCount nodes{commit{committedDate}}}
   closingIssuesReferences(first:10){nodes{number title state stateReason url repository{nameWithOwner}}}
@@ -17,6 +19,8 @@ const THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){reposito
 }}}`;
 
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'];
+// Rule types that never stop a pull request from merging (canBypass needn't ask about them).
+const NON_BLOCKING_RULES = new Set(['creation', 'deletion', 'non_fast_forward', 'copilot_code_review']);
 
 export function parsePrUrl(url) {
   const m = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/.exec(String(url));
@@ -72,6 +76,8 @@ export function createGh(exec) {
         // Local change (2026-11-11): GitHub's own Update branch condition: the branch is behind its
         // base and you may update it. The merge state ("BEHIND") hides it while a check runs.
         canUpdateBranch: pull.viewerCanUpdateBranch ?? null,
+        // Local change: GitHub's "you may bypass branch protection" (it doesn't count rulesets: canBypass).
+        canMergeAsAdmin: pull.viewerCanMergeAsAdmin ?? null,
       };
     },
     fetchRuns: async (repo, sha) => (await json(['api', `repos/${repo}/actions/runs?head_sha=${sha}&per_page=50`])).workflow_runs.map((r) => ({
@@ -90,9 +96,28 @@ export function createGh(exec) {
     },
     failedLog: async (repo, runId) => cleanRunLog(await run(['run', 'view', runId, '-R', repo, '--log-failed'])),
     // Merges exactly the commit that was shown: if something was pushed since, gh refuses.
-    merge: async (url, method, headSha) => {
+    // `admin` (local change): bypass the rules that aren't met, as GitHub's "bypass rules" box does.
+    merge: async (url, method, headSha, { admin = false } = {}) => {
       if (!MERGE_METHODS.includes(method)) throw new Error(`unknown merge method: ${method}`);
-      await run(['pr', 'merge', url, `--${method}`, '--match-head-commit', headSha]);
+      await run(['pr', 'merge', url, `--${method}`, '--match-head-commit', headSha, ...(admin ? ['--admin'] : [])]);
+    },
+    // Local change (2026-11-11): whether you may merge into `base` without its requirements being
+    // met, as GitHub's UI decides when it offers "Merge without waiting for requirements to be met
+    // (bypass rules)": every ruleset with a rule that can block a merge lets you bypass it (always,
+    // or on pull requests), and classic branch protection is absent or leaves admins out. GitHub's
+    // viewerCanMergeAsAdmin stays false when the bypass comes from a ruleset, hence this.
+    canBypass: async (repo, base) => {
+      const rules = await json(['api', `repos/${repo}/rules/branches/${base}?per_page=100`]);
+      const ids = [...new Set(rules.filter((r) => !NON_BLOCKING_RULES.has(r.type)).map((r) => r.ruleset_id))];
+      for (const id of ids) {
+        const ruleset = await json(['api', `repos/${repo}/rulesets/${id}`]);
+        if (!['always', 'pull_requests_only'].includes(ruleset.current_user_can_bypass)) return false;
+      }
+      try {
+        return (await json(['api', `repos/${repo}/branches/${base}/protection`])).enforce_admins?.enabled === false;
+      } catch (error) {
+        return /Branch not protected/i.test(error.message); // otherwise you can't read it: not an admin
+      }
     },
     // Local change: ask Copilot to review again (or for the first time). Runs only when you press it.
     requestCopilot: (url) => run(['pr', 'edit', url, '--add-reviewer', '@copilot']),

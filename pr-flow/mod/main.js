@@ -19,9 +19,13 @@
 //   its branch) a prompt to address the comments (reviewExtras, local.js addressPrompt).
 // - Under a failed CI step: Fix CI, which sends that session a prompt to find why and fix it
 //   (ciExtras, local.js ciFixPrompt). Under Behind base: Update branch, which sends it a prompt to
-//   merge the base in and resolve the conflicts (updateExtras, local.js updatePrompt; 2026-11-11). At Ready to merge: GitHub's merge button, its arrow
+//   merge the base in and resolve the conflicts (updateExtras, local.js updatePrompt; 2026-11-11).
+//   In a Merge section of its own under Progress (mergeSection): GitHub's merge button, its arrow
 //   choosing a merge commit, squash or rebase (those the repo allows, remembered per repo),
-//   then Confirm, which merges the commit shown (mergeControl).
+//   then Confirm, which merges the commit shown (mergeControl). On a PR that isn't ready but
+//   has no conflicts, when you may bypass what blocks it (gh.js canBypass), GitHub's own box:
+//   "Merge without waiting for requirements to be met (bypass rules)"; ticked, the button turns
+//   red and Confirm merges with --admin (2026-11-11).
 // It writes to GitHub only when you send a diff comment, ask Copilot for a review or confirm a
 // merge (upstream's own `merge` prop stays unset), and types into a session only when you
 // press Address comments, Fix CI or Update branch.
@@ -51,6 +55,7 @@ const TRACKED_KEY = "pr-flow.tracked", ATTENTION_KEY = "pr-flow.attention", LINE
 // for that PR's details (openRequested). Local addition, 2026-11-08.
 const OPEN_KEY = "pr-flow.open";
 const TEAMS_MS = 6 * 3_600_000; // the Linear team keys are looked up again after this
+const BYPASS_MS = 30 * 60_000; // whether you may bypass a base branch's rules is read again after this
 const clone = (value) => (value == null ? null : JSON.parse(JSON.stringify(value)));
 
 function find(node, id) {
@@ -205,6 +210,8 @@ export default class PrFlow extends View {
     this.mergeConfirm = null; // url waiting for Confirm merge
     this.mergeBusy = null; // url being merged
     this.mergeFail = null; // { url, message }
+    this.mergeBypass = null; // url whose "bypass rules" box is ticked
+    this.bypass = new Map(); // "repo\nbase" -> { can, at, busy }: may you bypass its rules (gh.canBypass)
     this.tick(cx);
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     cx.timer.every(60_000, (cx) => { if (this.checking()) cx.notify(); }); // "5분 전" moves on, while shown
@@ -228,8 +235,8 @@ export default class PrFlow extends View {
     else if (name === "github" && card) openExternal(card.url);
     else if (name === "linear" && this.linearKeyOf(card)) this.openLinear(this.linearKeyOf(card)); // local change
     // Local change: the merge button and its arrow, from keys. Only Confirm merges, and it has no command.
-    else if (name === "merge" && this.url && card && this.readyToMerge(card)) { this.mergeConfirm = card.url; this.mergeMenu = null; }
-    else if (name === "merge-menu" && this.url && card && this.readyToMerge(card)) this.mergeMenu = this.mergeMenu === card.url ? null : card.url;
+    else if (name === "merge" && this.url && card && (this.readyToMerge(card) || (this.canBypass(card) && this.mergeBypass === card.url))) { this.mergeConfirm = card.url; this.mergeMenu = null; }
+    else if (name === "merge-menu" && this.url && card && (this.readyToMerge(card) || this.canBypass(card))) this.mergeMenu = this.mergeMenu === card.url ? null : card.url;
     else if (name === "refresh") this.refreshNow(cx);
     else if (name === "settings") this.settingsOpen = !this.settingsOpen;
     else if (name.startsWith("lang-")) setShared(LANG_KEY, name.slice(5));
@@ -686,6 +693,7 @@ export default class PrFlow extends View {
     const filesOpen = this.filesOpen(card, pr.changedFiles ?? files.length);
     const logName = this.logFor(card)?.name;
     const lin = this.linearKeyOf(card), issueCount = (card.issues ?? []).length + (lin ? 1 : 0);
+    const merge = this.mergeSection(card, t);
     return v_flex().size_full().child(top)
       .child(v_flex().id("detail").flex_1().min_h(0).overflow_y_scrollbar()
         .child(v_flex().px(14).pt(14).gap(6)
@@ -702,6 +710,7 @@ export default class PrFlow extends View {
             .child(div().flex_none().text_size(11.5).text_color(t.muted).child(tr("agent_go"))).child(icon("arrow", 12, t.muted)))))
         .child(this.section(tr("progress"), t))
         .child(v_flex().px(14).children(all.map((row, i) => this.timelineRow(card, row, i === all.length - 1, t))))
+        .when(Boolean(merge), (e) => e.child(merge))
         .when(Boolean(log), (e) => e.child(this.section(tr("failed_log", logName), t)).child(log))
         .when(!issueCount, (e) => e.child(this.section(tr("issues_none"), t)))
         .when(issueCount > 0, (e) => e.child(this.section(tr("issues", issueCount), t)).when(Boolean(lin), (x) => x.child(this.linearRow(lin, t))).child(v_flex().px(8).children((card.issues ?? []).map((issue, i) => {
@@ -909,10 +918,47 @@ export default class PrFlow extends View {
     return Boolean(pr && String(pr.state).toUpperCase() === "OPEN" && !pr.isDraft && pr.mergeable === "MERGEABLE" && card.status?.name === "ready");
   }
 
-  // Local change: GitHub's merge button at Ready to merge. The arrow picks the way (merge commit,
+  // Local change: the merge button's own section under Progress (the user's call, 2026-11-11: not
+  // crammed under Behind base with Update branch). There whenever it can merge: green when the PR
+  // is ready, GitHub's bypass box and the button when you'd bypass its rules; else nothing.
+  mergeSection(card, t) {
+    if (!(this.readyToMerge(card) || this.canBypass(card))) return null;
+    return v_flex().w_full().child(this.section(this.t("merge"), t)).child(div().px(14).child(this.mergeControl(card, t)));
+  }
+
+  // Local change: GitHub's merge button (in mergeSection). The arrow picks the way (merge commit,
   // squash, rebase: those the repo allows; the pick is remembered per repo, else GitHub's default
   // for you); the button asks to confirm, and Confirm merges exactly the commit shown
-  // (gh pr merge --match-head-commit), never with --admin or --delete-branch.
+  // (gh pr merge --match-head-commit), never with --delete-branch, and with --admin only when you
+  // ticked "bypass rules" on a blocked PR you may bypass (canBypass; the button turns red).
+  // A PR that could merge but for its requirements (checks, reviews, up to date): open, not a draft,
+  // no conflicts, not ready.
+  mergeBlocked(card) {
+    const pr = card.pr;
+    return Boolean(pr && String(pr.state).toUpperCase() === "OPEN" && !pr.isDraft && pr.mergeable === "MERGEABLE" && !this.readyToMerge(card));
+  }
+
+  // You may merge it anyway, as GitHub's UI offers: its own viewerCanMergeAsAdmin, or the base
+  // branch's rules read with gh.canBypass (ensureBypass).
+  canBypass(card) {
+    return this.mergeBlocked(card) && (card.pr.viewerCanMergeAsAdmin === true || this.bypass.get(`${card.repo}\n${card.pr.baseRefName}`)?.can === true);
+  }
+
+  // Reads whether you may bypass the open PR's base branch rules, once per repo and base every
+  // BYPASS_MS, and only for a PR that's blocked (render calls it for the open PR).
+  ensureBypass(card, cx) {
+    if (!this.mergeBlocked(card) || card.pr.viewerCanMergeAsAdmin === true) return;
+    const key = `${card.repo}\n${card.pr.baseRefName}`, known = this.bypass.get(key);
+    if (known && (known.busy || Date.now() - known.at < BYPASS_MS)) return;
+    this.bypass.set(key, { can: known?.can ?? false, at: known?.at ?? 0, busy: true });
+    cx.spawn(async (cx) => {
+      let can = false;
+      try { can = await this.gh.canBypass(card.repo, card.pr.baseRefName); } catch { can = false; }
+      this.bypass.set(key, { can, at: Date.now(), busy: false });
+      cx.notify();
+    });
+  }
+
   mergeControl(card, t) {
     const tr = this.t, options = mergeOptions(card.repoMeta);
     const chosen = mergeChoice(options, localStorage.getItem(`merge:${card.repo}`), card.repoMeta?.default);
@@ -920,7 +966,9 @@ export default class PrFlow extends View {
     if (!way) return div();
     const busy = this.mergeBusy === card.url, confirming = this.mergeConfirm === card.url && !busy;
     const fail = this.mergeFail?.url === card.url ? this.mergeFail.message : null;
-    const commits = card.repoMeta?.commits ?? null, green = t.ansi2, ink = t.background;
+    // Not ready: drawn only when you may bypass (canBypass); the button waits for GitHub's box.
+    const bypass = !this.readyToMerge(card), ticked = bypass && this.mergeBypass === card.url, live = !bypass || ticked;
+    const commits = card.repoMeta?.commits ?? null, green = ticked ? t.ansi1 : t.ansi2, ink = live ? t.background : t.dim;
     const menu = v_flex().w(290).p(4).gap(1).rounded(8).bg(t.popover).border_1().border_color(t.border).shadow_lg()
       .children(options.map((o) => h_flex().id(`merge-${o.key}`).w_full().px(8).py(7).gap(8).items_start().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { localStorage.setItem(`merge:${card.repo}`, o.key); this.mergeMenu = null; this.mergeConfirm = null; cx.notify(); })
@@ -928,38 +976,47 @@ export default class PrFlow extends View {
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(12.5).font_medium().text_color(t.foreground).child(o.label))
           .child(div().text_size(11.5).text_color(t.dim).child(o.desc(commits))))));
-    const split = h_flex().h(30).flex_none().items_center().rounded(6).bg(green).text_color(ink)
+    const split = h_flex().h(30).flex_none().items_center().rounded(6).bg(live ? green : t.raised).text_color(ink).when(!live, (e) => e.border_1().border_color(t.border))
       .child(h_flex().id("merge-main").h_full().px(12).gap(6).items_center().rounded_l(6)
-        .when(!busy, (e) => e.cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => { this.mergeConfirm = card.url; this.mergeMenu = null; this.mergeFail = null; cx.notify(); }))
+        .when(!busy && live, (e) => e.cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => { this.mergeConfirm = card.url; this.mergeMenu = null; this.mergeFail = null; cx.notify(); }))
         .child(busy ? icon("spinner", 12, ink).spin(900) : icon("merge", 13, ink))
-        .child(div().text_size(12.5).font_medium().child(busy ? tr("merging") : way.action)))
+        .child(div().text_size(12.5).font_medium().child(busy ? tr("merging") : ticked ? tr("bypass_action", way.key) : way.action)))
       .child(div().w(1).h(18).bg(ink).opacity(0.35))
       .child(Popover.new("merge-way").anchor("top_right")
         .open(this.mergeMenu === card.url && !busy)
         .on_open_change((open, cx) => { this.mergeMenu = open && !this.mergeBusy ? card.url : null; cx.notify(); })
         .trigger(h_flex().id("merge-arrow").h(30).px(8).items_center().rounded_r(6).cursor_pointer().hover((s) => s.opacity(0.88)).child(icon("down", 11, ink)))
         .content(menu));
+    // GitHub's box for admins, above the button as there.
+    const box = h_flex().id("merge-bypass").w_full().gap(8).items_start().cursor_pointer()
+      .on_click((_e, cx) => { this.mergeBypass = ticked ? null : card.url; this.mergeConfirm = null; this.mergeFail = null; cx.notify(); })
+      .child(h_flex().size(14).mt(1).flex_none().items_center().justify_center().rounded(3).border_1()
+        .border_color(ticked ? t.ansi1 : t.dim).when(ticked, (e) => e.bg(t.ansi1)).when(ticked, (e) => e.child(icon("check", 10, t.background))))
+      .child(div().flex_1().min_w(0).text_size(12).text_color(ticked ? t.foreground : t.muted).child(tr("bypass_label")));
     return v_flex().w_full().pt(6).gap(6)
+      .when(bypass, (e) => e.child(box))
       .child(h_flex().w_full().child(split))
       .when(confirming, (e) => e.child(v_flex().w_full().p(8).gap(8).rounded(8).bg(t.raised)
-        .child(div().text_size(11.5).text_color(t.muted).child(`${way.label} ${tr("merge_into", card.pr.baseRefName)}. ${way.desc(commits)}`))
+        .child(div().text_size(11.5).text_color(t.muted).child(`${way.label} ${tr("merge_into", card.pr.baseRefName)}${ticked ? ` ${tr("bypass_note")}` : ""}. ${way.desc(commits)}`))
         .child(h_flex().gap(6)
-          .child(h_flex().id("merge-confirm").h(28).px(12).items_center().rounded(6).bg(green).text_color(ink).text_size(12.5).font_medium().cursor_pointer().hover((s) => s.opacity(0.88))
-            .on_click((_e, cx) => this.mergeNow(card, way.key, cx)).child(way.confirm))
+          .child(h_flex().id("merge-confirm").h(28).px(12).items_center().rounded(6).bg(green).text_color(t.background).text_size(12.5).font_medium().cursor_pointer().hover((s) => s.opacity(0.88))
+            .on_click((_e, cx) => this.mergeNow(card, way.key, cx, ticked)).child(ticked ? tr("bypass_confirm", way.key) : way.confirm))
           .child(h_flex().id("merge-cancel").h(28).px(12).items_center().rounded(6).bg(t.background).border_1().border_color(t.border).text_size(12.5).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => { this.mergeConfirm = null; cx.notify(); }).child(tr("comment_cancel"))))))
       .when(Boolean(fail), (e) => e.child(div().w_full().text_size(11.5).text_color(t.ansi1).child(fail)));
   }
 
-  mergeNow(card, method, cx) {
+  // `admin`: the "bypass rules" box was ticked (gh pr merge --admin).
+  mergeNow(card, method, cx, admin = false) {
     if (this.mergeBusy) return;
     this.mergeBusy = card.url; this.mergeConfirm = null; this.mergeMenu = null; this.mergeFail = null;
     cx.notify();
     const sha = card.pr.headRefOid, base = card.pr.baseRefName;
     cx.spawn(async (cx) => {
       try {
-        await this.gh.merge(card.url, method, sha);
-        notify({ title: this.t("merged_note", card.number, base), body: card.pr.title, level: "success", timeout: 4000 });
+        await this.gh.merge(card.url, method, sha, { admin });
+        if (this.mergeBypass === card.url) this.mergeBypass = null;
+        notify({ title: this.t(admin ? "merged_bypass_note" : "merged_note", card.number, base), body: card.pr.title, level: "success", timeout: 4000 });
         await this.tracker.refresh(card.url);
       } catch (error) {
         this.mergeFail = { url: card.url, message: sanitize(error.message) };
@@ -984,7 +1041,6 @@ export default class PrFlow extends View {
         .when(Boolean(row.note), (e) => e.child(div().w_full().truncate().text_size(11.5).text_color(t.dim).child(sanitize(row.note))))
         .when(Boolean(row.review) && Boolean(card.pr), (e) => e.child(this.reviewExtras(card, t)))
         .when(Boolean(row.ci) && Boolean(card.pr) && this.ciFailed(card), (e) => e.child(this.ciExtras(card, t)))
-        .when(Boolean(row.end) && this.readyToMerge(card), (e) => e.child(this.mergeControl(card, t)))
         .when(Boolean(row.end) && isBehind(card), (e) => e.child(this.updateExtras(card, t)))
         .when(row.run, (e) => e.child(h_flex().pt(2).gap(10)
           .when(row.failed, (x) => x.child(link(`log-${row.id}`, tr("run_log"), () => this.openViewer({ kind: "log", repo: card.repo, runId: String(row.id), name: row.label, url: row.url, title: card.pr.title, number: card.number }))))
@@ -1187,6 +1243,7 @@ export default class PrFlow extends View {
     this.openRequested(cx);
     const card = this.url ? this.current() : null;
     if (this.url && !card) this.url = null; // it closed while open
+    if (card?.pr) this.ensureBypass(card, cx); // local change: may you bypass its rules (merge button)
     return shell.id("pr-flow").track_focus(this.handle).on_key_down((e, cx) => this.onKey(e, cx)).on_mouse_down("left", () => this.handle.focus())
       .child(this.settingsOpen ? this.settingsScreen(t) : card && this.issueUrl ? this.issueScreen(this.issueUrl, t) : card ? this.detail(card, t) : this.list(t));
   }

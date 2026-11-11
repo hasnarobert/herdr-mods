@@ -24,7 +24,7 @@ const card = (o = {}) => ({
 });
 function panel() {
   const p = new PrFlow();
-  Object.assign(p, { t: translator("en"), reviewBusy: null, reviewNote: null, copilotAsked: new Map(), opened: new Set(), mergeMethod: null });
+  Object.assign(p, { t: translator("en"), reviewBusy: null, reviewNote: null, copilotAsked: new Map(), opened: new Set(), mergeMethod: null, mergeBypass: null, bypass: new Map() });
   p.subRows = () => null;
   return p;
 }

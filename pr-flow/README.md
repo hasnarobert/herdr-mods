@@ -11,8 +11,8 @@ is closed.
 
 **Status** — from [jjangsky/herdr-pr-flow](https://github.com/jjangsky/herdr-pr-flow) 0.5.0
 (MIT), with local changes made in November 2026. Captured 2026-11-10 (herdr-app 0.1.13, gh
-2.103.3); its 17 tests pass. Lists only the current repository since 2026-11-10; Update branch
-since 2026-11-11. Not yet installed on a fresh machine from this repo.
+2.103.3); its 31 tests pass. Lists only the current repository since 2026-11-10; Update branch,
+bypass merging and the Merge section since 2026-11-11. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh`, logged in. `linear/` (optional: Linear keys in PR titles open it).
 
@@ -39,6 +39,17 @@ the header of `mod/main.js`):
 - **Copilot's latest review**, a "review again" button, **Address comments**, **Fix CI** and
   **Update branch** (each sends the PR's Claude session a prompt), and **merge** with the repo's
   allowed methods and a Confirm step.
+- **The merge button has its own Merge section** right after Progress, whenever a merge is
+  possible; the steps only show states (Update branch stays under Behind base).
+- **Bypass rules and merge**, as GitHub's UI offers it to admins: on a PR that isn't ready but has
+  no conflicts and isn't a draft, when I may bypass what blocks it, GitHub's box "Merge without
+  waiting for requirements to be met (bypass rules)" sits above the button; ticked, the button
+  turns red ("Bypass rules and squash") and Confirm runs `gh pr merge --admin`, pinned to the
+  commit shown. GitHub's `viewerCanMergeAsAdmin` stays false when the bypass comes from a ruleset,
+  so `gh.js canBypass` reads it as the UI does: every ruleset with a rule that can block a merge
+  lets me bypass it (`current_user_can_bypass` always or pull requests only; Copilot review,
+  deletion and force-push rules don't count), and classic protection is absent or leaves admins
+  out. Read once per repository and base every 30 minutes.
 - **Update branch** (2026-11-11) sits under the Behind base step. The prompt merges the base in
   (`git merge origin/<base>`, as GitHub's own Update branch does: no rebase, no force push),
   resolves conflicts or asks, builds and tests, commits, and doesn't push. "Behind" is GitHub's
@@ -47,7 +58,8 @@ the header of `mod/main.js`):
 - Ctrl+Enter sends a diff comment (Super+Enter is Omarchy's terminal key).
 
 It writes to GitHub only when I send a diff comment, ask Copilot for a review, or confirm a
-merge; it types into a session only on Address comments, Fix CI or Update branch.
+merge (with `--admin` only when I ticked "bypass rules"); it types into a session only on Address
+comments, Fix CI or Update branch.
 
 ## Apply
 
@@ -62,7 +74,7 @@ merge; it types into a session only on Address comments, Fix CI or Update branch
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/pr-flow && node --test --test-reporter=spec test/*.test.js   # 17 pass
+cd ~/.config/herdr-app/mods/pr-flow && node --test --test-reporter=spec test/*.test.js   # 31 pass
 herdr-app check ~/.config/herdr-app/mods/pr-flow
 gh auth status
 herdr-app status | grep errors                     # errors: []
@@ -74,7 +86,9 @@ By eye (after `layout/` and `tabs-run/`): the PRs button opens the focused repos
 its name in the header; focusing a terminal in another repository switches the list, and one
 outside any repository shows "Not a GitHub repository". A PR opens its steps (CI, review,
 merge); a PR behind its base shows Behind base with an Update branch button, even while a check
-runs. Don't merge, comment, ask Copilot or press Update branch to test it.
+runs; a ready PR, or a blocked one I may bypass, has a Merge section after Progress (the bypass
+box above the button when blocked). Don't merge, comment, ask Copilot or press Update branch to
+test it.
 
 ## Gotchas
 
