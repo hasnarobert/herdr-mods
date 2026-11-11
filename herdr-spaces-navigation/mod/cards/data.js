@@ -6,14 +6,16 @@
 // How often: git every 15 s while the agent works, 60 s otherwise, at once when its status
 // changes or its repo's .git changes (markRepo); GitHub every 45 s, 20 s while a check runs;
 // Linear every 2 min (team keys once a day); the agent's tasks and subagents every 3 s while it
-// works, 20 s otherwise. A missing gh or linear CLI is asked again after 10 minutes.
+// works, 20 s otherwise. The model row follows the session's status line as it writes (the
+// sidebar watches its folder: statusWrote). A missing gh or linear CLI is asked again after 10
+// minutes.
 
 import { exec, readTextFile, appHome, home, terminals } from "herdr";
 import { parseGitState } from "./git.js";
 import { branchesQuery, parseBranches } from "./github.js";
 import { TEAMS_QUERY, issueKey, issuesQuery, parseIssues, failedKeys } from "./linear.js";
 import { parseAgentState, replayTasks } from "./agent.js";
-import { parseModelStatus } from "./model.js";
+import { parseModelStatus, statusIds } from "./model.js";
 import { prBranch, ciBranch, keyTexts } from "./card.js";
 
 const MOD = "herdr-spaces-navigation";
@@ -26,6 +28,8 @@ const OFF_FOR = 600_000;
 const TASK_LINES = ['"name":"TaskCreate"', '"name":"TaskUpdate"', '"name":"TodoWrite"', "Task #"];
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** Where the user's status line keeps what Claude gave it, per session (the model row's source). */
+export const statusDir = () => `${home()}/.local/state/claude-statusline`;
 const parentOf = (c) => String(c?.parent?.address ?? c?.parent ?? "");
 
 export class CardData {
@@ -33,7 +37,9 @@ export class CardData {
     this.git = new Map(); // JSON [on, cwd] -> { state | null, at, status, dirty }
     this.gh = new Map(); // "owner/name" -> { branches: { b: { oid, checks, pr } }, asked, at, running }
     this.issues = new Map(); // key -> { issue | null, at }
-    this.agent = new Map(); // terminal -> { state | null, at, pid, pidAt, status }
+    this.agent = new Map(); // terminal -> { state | null, at, gen, pid, pidAt, status }
+    this.statusSeen = new Set(); // sessions whose status line has written since the sidebar started
+    this.statusGen = 0; // counts new sessions' first status line writes; a look older than the last is due
     this.replays = new Map(); // session file -> { tasks, at }
     this.busy = new Set();
     this.off = {}; // "gh" | "linear" -> until when not to ask
@@ -62,6 +68,33 @@ export class CardData {
 
   gitOf(t) { return t.cwd ? this.git.get(JSON.stringify([t.on, t.cwd]))?.state ?? null : null; }
 
+  /**
+   * Claude status lines wrote (`paths` as watchFolder gives them). A session's first write (a Claude
+   * started, or a /clear) makes every Claude card due, as which terminal it's in isn't known yet. A
+   * known session's write re-reads its model at once, so a /model or /effort shows now and not at
+   * the next 3 s / 20 s look. Idle sessions rewrite every 10 s: that costs a file read, no process.
+   */
+  statusWrote(cx, paths) {
+    const ids = statusIds(paths, statusDir());
+    const fresh = ids === null || ids.some((id) => !this.statusSeen.has(id));
+    for (const id of ids ?? []) this.statusSeen.add(id);
+    if (fresh) {
+      this.statusGen++;
+      return;
+    }
+    for (const [term, e] of this.agent) {
+      const id = e.state?.sessionId;
+      if (!id || !ids.includes(id)) continue;
+      cx.spawn(async (cx) => {
+        const model = parseModelStatus(await readTextFile(`${statusDir()}/${id}.json`).catch(() => null));
+        const cur = this.agent.get(term);
+        if (cur?.state?.sessionId !== id || same(cur.state.model, model)) return;
+        cur.state = { ...cur.state, model };
+        cx.notify();
+      });
+    }
+  }
+
   tick(cx, targets) {
     const now = Date.now();
     for (const t of targets) {
@@ -73,7 +106,7 @@ export class CardData {
       if (t.claude && !t.on && t.pane.terminal) {
         const e = this.agent.get(t.pane.terminal);
         const every = t.pane.status === "working" ? AGENT_WORKING : AGENT_IDLE;
-        if (!e || e.status !== t.pane.status || now - e.at > every) this.fetchAgent(cx, t);
+        if (!e || e.status !== t.pane.status || now - e.at > every || e.gen < this.statusGen) this.fetchAgent(cx, t);
       }
     }
     // GitHub: every branch shown, per repository, in one request (its PRs count only off the
@@ -179,7 +212,7 @@ export class CardData {
   fetchAgent(cx, t) {
     const term = t.pane.terminal;
     this.run(cx, `agent ${term}`, async () => {
-      const now = Date.now(), old = this.agent.get(term);
+      const now = Date.now(), old = this.agent.get(term), gen = this.statusGen;
       let pid = old?.pid ?? null, pidAt = old?.pidAt ?? 0;
       if (!pid || now - pidAt > PID_EVERY || old?.status !== t.pane.status) {
         try { pid = JSON.parse((await exec("hc", ["get", term])).stdout)?.foreground?.pid ?? null; } catch { pid = null; }
@@ -201,8 +234,12 @@ export class CardData {
         }
       }
       // The model row: what Claude gave the status line, which keeps it per session.
-      if (state?.sessionId) state.model = parseModelStatus(await readTextFile(`${home()}/.local/state/claude-statusline/${state.sessionId}.json`).catch(() => null));
-      this.agent.set(term, { state, at: Date.now(), pid, pidAt, status: t.pane.status });
+      if (state?.sessionId) {
+        state.model = parseModelStatus(await readTextFile(`${statusDir()}/${state.sessionId}.json`).catch(() => null));
+        this.statusSeen.add(state.sessionId); // its writes re-read the model, nothing more
+      }
+      // `gen`: the new sessions seen when this look began; one more since makes it due again.
+      this.agent.set(term, { state, at: Date.now(), gen, pid, pidAt, status: t.pane.status });
       const tasks = (s) => s?.tasks ?? (s?.transcript ? this.replays.get(s.transcript)?.tasks : null) ?? null;
       return !same(old?.state?.subs, state?.subs) || !same(tasks(old?.state), tasks(state)) || !same(old?.state?.model, state?.model);
     });

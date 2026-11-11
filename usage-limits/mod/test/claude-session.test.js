@@ -2,7 +2,7 @@
 // models its account offers, what gets typed, and how the typist (helpers/type-into.py) is run and read.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseStatus, parseModels, modelMenu, effortLevels, controlView, controlWidth, blockedReason, COMMANDS, COMPACT_KEEP_PROMPT, TYPIST, typistArgs, typistResult, typistNote } from "../lib/claude-session.js";
+import { parseStatus, parseModels, modelMenu, effortLevels, controlView, controlWidth, blockedReason, statusIds, COMMANDS, COMPACT_KEEP_PROMPT, TYPIST, typistArgs, typistResult, typistNote } from "../lib/claude-session.js";
 
 // As Claude Code hands it to the status line (2.1.318), trimmed to what matters.
 const STATUS = JSON.stringify({
@@ -33,6 +33,19 @@ test("parseStatus: the context-size note comes off the name, as the status line 
 
 test("parseStatus: nothing usable is null", () => {
   for (const text of [null, "", "not json", "{}", '{"session_id":"a"}']) assert.equal(parseStatus(text), null, String(text));
+});
+
+test("statusIds: the sessions whose status line wrote, from a folder watch's paths", () => {
+  const dir = "/home/someone/.local/state/claude-statusline";
+  assert.deepEqual(statusIds([`${dir}/a-1.json`, `${dir}/.a-1.4242`, `${dir}/b.json`, `${dir}/b.json`], dir), ["a-1", "b"], "save-status.sh's temporary file isn't one");
+  assert.deepEqual(statusIds([], dir), []);
+  assert.deepEqual(statusIds(["/elsewhere/c.json"], dir), [], "only files in the folder");
+});
+
+test("statusIds: the folder itself (Herdr's 'refresh everything') can't tell, so null", () => {
+  const dir = "/home/someone/.local/state/claude-statusline";
+  assert.equal(statusIds([`${dir}/a.json`, dir], dir), null);
+  assert.equal(statusIds([`${dir}/`], dir), null);
 });
 
 test("parseModels: each model once, by what /model takes, with its effort levels", () => {

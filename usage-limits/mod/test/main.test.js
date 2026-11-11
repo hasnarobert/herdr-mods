@@ -152,8 +152,11 @@ function session({ agent = "idle", watch = false } = {}) {
   let h = null;
   const answer = (program, args) => {
     const extra = h?.state.hcGet?.[args[1]];
-    if (program === "hc" && args[0] === "get" && extra) return { code: 0, stdout: JSON.stringify(extra) };
-    if (program === "sh" && args[0] === REQUEST && args[2] === "initialize") return { code: 0, stdout: MODELS_REPLY };
+    if (program === "hc" && args[0] === "get" && extra) {
+      const reply = { code: 0, stdout: JSON.stringify(extra) }; // what the terminal ran when asked
+      return h.state.hold ? h.state.hold.then(() => reply) : reply;
+    }
+    if (program === "sh" && args[0] === REQUEST && args[2] === "initialize") return { code: 0, stdout: h?.state.modelsReply ?? MODELS_REPLY };
     // The typist (helpers/type-into.py) answers as state.typist says: a change that went in, unless a test says otherwise.
     if (program === "python3" && args[1] === TYPIST) return h?.state.typistRan ?? { code: 0, stdout: `${JSON.stringify(h?.state.typist ?? { ok: true, shown: true, confirmed: false, defaults: null })}\n` };
     return base(program, args);
@@ -206,6 +209,51 @@ test("the model menu lists the account's models, the one in use checked; picking
   assert.deepEqual(sends(h), [["t9", "/model opus"]]);
   assert.deepEqual(typed(h).map((a) => [a[0], arg(a, "--kind"), arg(a, "--confirm"), arg(a, "--settings")]), [["-I", "switch", "Opus 5.5", `${WORK}/settings.json`]],
     "Python isolated; a switch, its question answered for that model, the work profile's saved default put back");
+});
+
+// A model came out since the list was asked for (Fable 5.2 on 2.1.322).
+const MODELS_LATER = JSON.stringify({ type: "control_response", response: { subtype: "success", response: { models: [
+  ...JSON.parse(MODELS_REPLY).response.response.models,
+  { value: "fable", resolvedModel: "claude-fable-5-2", displayName: "Fable 5.2", description: "For your toughest challenges", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
+] } } });
+const asked = (h, profile) => h.state.execs.filter((e) => e.args[0] === REQUEST && e.args[2] === "initialize" && e.args[1] === profile).length;
+const age = (h, providerId, seconds) => { h.state.shared["usage-limits.models"][providerId].at -= seconds; };
+
+test("opening the model menu asks the account again when its list is over 30 s old; the open menu follows", async () => {
+  const h = session();
+  await h.start();
+  h.state.modelsReply = MODELS_LATER;
+  age(h, "claude-<work>", 31);
+  await h.open("ul-model");
+  assert.equal(asked(h, WORK), 2);
+  assert.equal(asked(h, PERSONAL), 1, "only the session's account");
+  assert.match(text(h.byId("ul-model-menu")), /Fable 5\.2/);
+});
+
+test("opening it again within 30 s doesn't ask again", async () => {
+  const h = session();
+  await h.start();
+  await h.open("ul-model");
+  h.byId("ul-model").events.on_open_change(false, h.cx);
+  await h.open("ul-model");
+  assert.equal(asked(h, WORK), 1, "the list from the start is fresh");
+});
+
+test("the effort menu asks again too: each model's levels come with the list", async () => {
+  const h = session();
+  await h.start();
+  age(h, "claude-<work>", 31);
+  await h.open("ul-effort");
+  assert.equal(asked(h, WORK), 2);
+});
+
+test("each account's list is asked for again after an hour, menu or not", async () => {
+  const h = session();
+  await h.start();
+  age(h, "claude-<work>", 3600);
+  await h.elapse(60 * 1000);
+  assert.equal(asked(h, WORK), 2);
+  assert.equal(asked(h, PERSONAL), 1, "the personal list isn't due");
 });
 
 test("the effort menu has the levels of the model in use; picking one types /effort", async () => {
@@ -306,6 +354,74 @@ test("a session whose status line hasn't written yet shows up the moment it does
   h.state.files[STATUS_FILE("sess-w")] = status("Sonnet 5.5", "claude-sonnet-5-5", "high", 42);
   await h.changed();
   assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%", "without waiting for the 15 s re-check");
+});
+
+// Claude starting in the focused terminal (the person typed `claude` there, or opened a tab and
+// focus came first): when the terminal was looked at, it ran a shell. `up()` is Claude being up:
+// its session file (0.3 s in, measured on 2.1.322), then its status line's first write (0.6 s).
+function starting(h, { reported = true } = {}) {
+  delete h.state.files[`${WORK}/sessions/4242.json`];
+  delete h.state.files[STATUS_FILE("sess-w")];
+  h.state.hcGet = { t9: { status: null, foreground: { pid: 100 }, cwd: "/work/shop-api" } };
+  return () => {
+    h.state.hcGet = { t9: { status: reported ? { app: "claude-code" } : null, foreground: { pid: 4242 }, cwd: "/work/shop-api" } };
+    h.state.files[`${WORK}/sessions/4242.json`] = JSON.stringify({ pid: 4242, sessionId: "sess-w" });
+    h.state.files[STATUS_FILE("sess-w")] = status("Sonnet 5.5", "claude-sonnet-5-5", "high", 42);
+  };
+}
+const looks = (h) => h.state.execs.filter((e) => e.program === "hc" && e.args[0] === "get").length;
+
+test("a Claude started in the focused terminal shows at its status line's first write, not at the 15 s re-check", async () => {
+  const h = session({ watch: true });
+  const up = starting(h);
+  await h.start();
+  assert.equal(h.byId("ul-control"), undefined, "a shell: nothing yet");
+  up();
+  await h.changed([STATUS_FILE("sess-w")]);
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%");
+});
+
+test("it shows before Herdr reports the agent: its session file in a profile is enough", async () => {
+  const h = session({ watch: true });
+  const up = starting(h, { reported: false });
+  await h.start();
+  up();
+  await h.changed([STATUS_FILE("sess-w")]);
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%");
+});
+
+test("the first write landing while the terminal is being looked at gets it looked at again", async () => {
+  const h = session({ watch: true });
+  const up = starting(h);
+  await h.start();
+  let release;
+  h.state.hold = new Promise((r) => (release = r));
+  await h.elapse(15000); // the re-check asks hc, and the terminal still runs a shell
+  h.state.hold = null;
+  up();
+  await h.changed([STATUS_FILE("sess-w")]);
+  release();
+  await h.drain(); h.render(); await h.drain(); h.render();
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%");
+});
+
+test("a /clear (a new session in the same Claude) shows the new session at once", async () => {
+  const h = session({ watch: true });
+  await h.start();
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 42%");
+  h.state.files[`${WORK}/sessions/4242.json`] = JSON.stringify({ pid: 4242, sessionId: "sess-w2" });
+  h.state.files[STATUS_FILE("sess-w2")] = JSON.stringify({ session_id: "sess-w2", model: { id: "claude-sonnet-5-5", display_name: "Sonnet 5.5" }, effort: { level: "high" }, context_window: { used_percentage: 0 } });
+  await h.changed([STATUS_FILE("sess-w2")]);
+  assert.equal(text(h.byId("ul-control")), "Sonnet 5.5 high ctx 0%");
+});
+
+test("status lines of sessions already seen don't make it look at the terminal again", async () => {
+  const h = session({ watch: true });
+  await h.start();
+  await h.changed([STATUS_FILE("sess-o")]); // another session, its first write since the mod started
+  const before = looks(h);
+  for (let i = 0; i < 3; i++) await h.changed([STATUS_FILE("sess-o"), STATUS_FILE("sess-w")]);
+  assert.equal(looks(h), before, "each session rewrites every 10 s: nothing new to look up");
 });
 
 test("the session sits at the far left of the bar, then the usage meters", async () => {

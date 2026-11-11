@@ -22,10 +22,14 @@ panel's session context too. The limits keep amber from 70% and red from 90%. Th
 opens a menu above it, a card like the limits panel (a title row, sections between lines):
 
 - **Model:** the models that session's account offers, the one in use checked, older ones under
-  "Older". Picking one types `/model <name>`. If the conversation has history, Claude then asks
+  "Older". The list is the account's CLI's own (its `initialize` reply), kept an hour; opening the
+  menu asks again when the list is over 30 s old, and the open menu follows the answer, so a launch
+  or a rollout shows on the next opening (2026-11-11: Fable 5.2 came out and the work menu kept
+  its 6-hour-old list). Picking one types `/model <name>`. If the conversation has history, Claude then asks
   "Switch model?" (the history gets re-read with the new model); the bar answers Yes, but only when
   the question names the model picked.
-- **Effort:** the levels the model in use supports. Picking one types `/effort <level>`.
+- **Effort:** the levels the model in use supports (from the same list, asked again the same
+  way). Picking one types `/effort <level>`.
 - **Context:** "Compact" types `/compact`; "Compact, keep the work" types `/compact` with the
   agreed prompt (`COMPACT_KEEP_PROMPT` in `lib/claude-session.js`): keep the goal, decisions, root
   cause, the solution and why, facts that hold, what was verified, next steps; drop tool calls and
@@ -47,9 +51,13 @@ value: nothing to put back then.
 line when something happens in its session, so both profiles' `statusLine` has
 `"refreshInterval": 10`: every session, idle ones too, writes at least every 10 s (running sessions
 pick the setting up live). The bar maps the focused terminal
-to its claude process (`hc get`), the process to its session (`<profile>/sessions/<pid>.json`, in
-either profile), and reads that file: on focus change, every 15 s, and at once whenever a status
-line writes (`watchFolder`). The script as it was: `~/.claude/statusline-command.sh.bak-2026-11-07`.
+to its foreground process (`hc get`), the process to its session (`<profile>/sessions/<pid>.json`,
+in either profile; that file is what says it's Claude, so it doesn't wait for Herdr to report the
+agent), and reads that file. When: on focus change; at once when a session's status line writes
+for the first time (a Claude started, or a `/clear`), so a new session shows about 0.6 s after
+`claude` starts (measured on 2.1.322: session file at 0.3 s, first status line at 0.6 s; before
+2026-11-11 it waited for the 15 s re-check); a known session's write re-reads only the focused
+one's file (`watchFolder`); and every 15 s as a fallback. The script as it was: `~/.claude/statusline-command.sh.bak-2026-11-07`.
 
 **How it types** (`helpers/type-into.py`, run once per click; `typistArgs`, `typistResult` and
 `typistNote` in `lib/claude-session.js` build its arguments and read its answer): as a person at
@@ -150,7 +158,8 @@ switch.
 
 ## What it runs and reads
 
-- Every 6 hours, per account: `sh helpers/claude-request.sh <profile> initialize`, the same kind of
+- Every hour per account, and when the model or effort menu opens on a list over 30 s old (that
+  session's account only): `sh helpers/claude-request.sh <profile> initialize`, the same kind of
   run, which answers with the models the account offers (no prompt).
 - On a click in the session control: `python3 -I helpers/type-into.py` (see above): herdr-core's
   socket for the terminal's status, size and screen, `hc attach` in a pty of that size to type, and
@@ -174,7 +183,7 @@ switch.
 
 | File | Covers |
 |---|---|
-| `main.test.js` | The mod as Herdr runs it, Herdr's modules stood in for (`test/harness/`): each profile read with its own folder, no Codex, the names on the bar, the bar and panel looks, the session's profile, the options rows, icons, `ui.js` matching the Review panel's, and the session control: its place, its three menus, what the typist is run with (terminal, text, kind, the model to confirm, the profile's settings), its answers as notes, following the status line. |
+| `main.test.js` | The mod as Herdr runs it, Herdr's modules stood in for (`test/harness/`): each profile read with its own folder, no Codex, the names on the bar, the bar and panel looks, the session's profile, the options rows, icons, `ui.js` matching the Review panel's, and the session control: its place, its three menus, what the typist is run with (terminal, text, kind, the model to confirm, the profile's settings), its answers as notes, following the status line, a new session or a `/clear` showing at its first status line write (also before Herdr reports the agent, and while a look is under way), known sessions' writes costing no look, the model list asked again on opening a menu (over 30 s old) and hourly. |
 | `helpers.test.js` | The helpers with a fake claude CLI: the profile folder and settings it is started with, the models request, timeouts, no leftover process; session numbers, found in either profile; `save-status.sh`, and that the real status line calls it in both profiles. |
 | `claude-session.test.js` | The session control's logic: the saved status, each account's models, the menus, when nothing can be typed, the typist's arguments, its answer and the note for it, the agreed compaction prompt word for word. |
 | `type-into.test.js` | `helpers/type-into.py` itself, against a fake herdr-core socket and a fake `hc attach` (`test/harness/fake-core.js`, `fake-hc/`): the prompt box on real screens (empty, suggestion, draft, stashed, the trust question), the Switch-model question, the echo; typing into an empty box, over a suggestion, over a draft (stashed first), refusing with a stash, no box, a question pending, a compaction while working; the question answered for the right model only; the saved defaults put back (model, effort, a second write, nothing written, other settings kept); a gone terminal, no core, hc failing. Needs python3. |

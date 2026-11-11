@@ -29,7 +29,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, closeOverlay, props, exec, hc, theme, shared, setShared, watchFolder, window, layout, pickFolder, home, nextCommand, terminals } from "herdr";
 import { localId, place, collects, folderOf, lastPart, nextStop, nextTab, programsByTab, tabName } from "./logic.js";
-import { CardData } from "./cards/data.js";
+import { CardData, statusDir } from "./cards/data.js";
 import { cardModel, cardTargets } from "./cards/card.js";
 import { agentCard } from "./cards/view.js";
 
@@ -179,6 +179,16 @@ export default class Spaces extends View {
     this.targetsByTab = new Map();
     cx.timer.every(1000, (cx) => { try { this.cards.tick(cx, this.targets()); } catch (e) { console.log(`${MOD}: cards: ${e?.message ?? e}`); } });
     cx.timer.every(30000, (cx) => cx.notify());
+    // The model rows follow Claude's status lines as they write (cards/data.js statusWrote): a new
+    // session's model shows about 0.6 s after Claude starts, a /model or /effort at once.
+    cx.spawn(async (cx) => {
+      await exec("mkdir", ["-p", statusDir()]).catch(() => null);
+      for (;;) {
+        let paths;
+        try { paths = await watchFolder(statusDir()); } catch { return; } // no watching: the 3 s / 20 s looks still follow it
+        try { this.cards.statusWrote(cx, paths); this.cards.tick(cx, this.targets()); } catch (e) { console.log(`${MOD}: status lines: ${e?.message ?? e}`); }
+      }
+    });
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // Another screen may have changed them: read every machine's file again now and then.

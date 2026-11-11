@@ -321,3 +321,10 @@ test("Alt+Left/Right in a space with one tab do nothing, and never change space"
   await h.press(LEFT);
   assert.deepEqual(h.state.runs.slice(before), []);
 });
+
+test("the sidebar watches Claude's status-line folder, so the cards' model rows follow it", async () => {
+  const h = harness();
+  await h.start();
+  await h.drain();
+  assert.ok((h.state.watched ?? []).includes("/home/someone/.local/state/claude-statusline"));
+});

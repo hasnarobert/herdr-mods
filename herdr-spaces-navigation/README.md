@@ -11,7 +11,8 @@ block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared s
 **Status** — [carlosgarciapuerta/herdr-spaces-navigation](https://github.com/carlosgarciapuerta/herdr-spaces-navigation)
 (a fork of Herdr's shipped `spaces` 0.1.10, with [herdr-space-folders](https://github.com/jankeesvw/herdr-space-folders)'
 folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09. Captured
-2026-11-10 (herdr-app 0.1.13); its 82 tests pass. Not yet installed on a fresh machine from
+2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11; its
+91 tests pass. Not yet installed on a fresh machine from
 this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
@@ -32,6 +33,9 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
   edge and straight inside; it breathes (opacity 1 → 0.25, 2.2 s) while the agent works, and
   nothing else moves. Rows: Model (always first: model, effort, `ctx N%` in the status line's
   colours), Git, PR, CI, Linear, Todos (hover shows the whole list), Subagents (click unfolds).
+- **The model row follows the status line as it writes** (2026-11-11): a new session's model
+  shows about 0.6 s after Claude starts, and a `/model` or `/effort` change at once, not at the
+  next 20 s look.
 - **Clicks**: Git row → Git panel; PR row → PRs panel at that PR (shared `pr-flow.open`); CI row
   → CI panel filtered to the branch (`ci-dash.open`); Linear row → Linear panel at the issue
   (`linear.open`).
@@ -62,14 +66,15 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 82 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 91 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
 ```
 
 By eye (after `layout/` and `keys/`): each space lists only its agent tabs, as cards; a
-working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows.
+working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows; a
+freshly started Claude session's card shows its model row within about a second.
 Don't click cards in my window to test them; `test/panel.test.js` drives clicks and keys
 through `test/harness/`.
 

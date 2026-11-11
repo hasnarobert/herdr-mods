@@ -21,7 +21,7 @@ import { barModel, cardModel, chooseDensity, panelOnEnter } from "./lib/view.js"
 import { effectivePrefs, isOnBar, isShown, toggleOnBar, toggleProvider, toggleShowBars, toggleShowResetTime, toggleWindow } from "./lib/prefs.js";
 import { parseSession, sessionOnBar, sessionView } from "./lib/session.js";
 import { nextState } from "./lib/state.js";
-import { COMMANDS, TYPIST, blockedReason, controlView, controlWidth, effortLevels, modelMenu, parseModels, parseStatus, typistArgs, typistNote, typistResult } from "./lib/claude-session.js";
+import { COMMANDS, TYPIST, blockedReason, controlView, controlWidth, effortLevels, modelMenu, parseModels, parseStatus, statusIds, typistArgs, typistNote, typistResult } from "./lib/claude-session.js";
 import { tokens } from "./lib/format.js";
 
 const MOD = "usage-limits";
@@ -33,8 +33,10 @@ const FETCH_EVERY = 5 * 60;       // s, installed providers
 const MISSING_EVERY = 60 * 60;    // s, not-installed providers
 const REFRESH_COOLDOWN = 30;      // s
 const SESSION_EVERY = 10 * 1000;  // ms, at most this often on hover
-const MODELS_EVERY = 6 * 3600;    // s, each account's model list
-const CONTROL_EVERY = 15 * 1000;  // ms, which session the focused terminal runs (a /clear starts a new one)
+const MODELS_EVERY = 3600;        // s, each account's model list (a launch or a rollout changes it)
+const MODELS_RECHECK = 30;        // s, opening the model or effort menu asks again when the list is older
+const CONTROL_EVERY = 15 * 1000;  // ms, which session the focused terminal runs; a fallback, as a new
+                                  // session's first status line write (0.6 s in) looks at once
 const AGENTS = { "claude-code": "claude" }; // Herdr's app name → session.sh
 const BAR_W = 30;
 const PANEL_W = 340;
@@ -82,6 +84,8 @@ export default class UsageLimits extends View {
     this.seenRefresh = shared(KEY_REFRESH) ?? 0;
     this.control = null;   // { terminal, providerId, sessionId, status|null } of the focused Claude session
     this.controlBusy = false;
+    this.controlAgain = false; // asked to look again while looking
+    this.statusSeen = new Set(); // sessions whose status line has written since the mod started
     this.menu = null;      // the open menu: "ul-model", "ul-effort" or "ul-context"
     this.modelsBusy = {};  // providerId → model list being asked for
     this.tick(cx, true);
@@ -139,11 +143,16 @@ export default class UsageLimits extends View {
     });
   }
 
-  // The focused terminal → its claude process → the session it runs, in whichever profile → what
-  // that session's status line was last given. The session is kept even before its status line has
-  // written (status null), so its first write shows at once; until then the bar shows nothing.
+  // The focused terminal → its foreground process → the session it runs, in whichever profile →
+  // what that session's status line was last given. The process's session file in a profile is what
+  // says it's Claude, so a session shows before Herdr reports the agent. The session is kept even
+  // before its status line has written (status null), so its first write shows at once; until then
+  // the bar shows nothing.
   resolveControl(cx) {
-    if (this.controlBusy) return;
+    if (this.controlBusy) {
+      this.controlAgain = true; // what this look finds may already be out of date
+      return;
+    }
     const terminal = this.terminal;
     if (!terminal) {
       this.control = null;
@@ -155,7 +164,7 @@ export default class UsageLimits extends View {
       try {
         const info = JSON.parse((await exec("hc", ["get", terminal])).stdout);
         const pid = info.foreground?.pid;
-        if (info.status?.app === "claude-code" && pid) {
+        if (pid) {
           for (const p of PROVIDERS) {
             const own = await readTextFile(`${profileDir(p)}/sessions/${pid}.json`);
             const sessionId = own ? JSON.parse(own).sessionId : null;
@@ -170,24 +179,38 @@ export default class UsageLimits extends View {
       } finally {
         this.controlBusy = false;
       }
-      if (terminal !== this.terminal) return this.resolveControl(cx); // focus moved on meanwhile
+      if (terminal !== this.terminal || this.controlAgain) { // focus moved on, or a session started, meanwhile
+        this.controlAgain = false;
+        return this.resolveControl(cx);
+      }
+      if (next) this.statusSeen.add(next.sessionId); // its writes re-read it, nothing more
       this.control = next;
       cx.notify();
     });
   }
 
-  // A status line wrote: read the focused session's again (a model or effort change shows at once).
+  // A status line wrote. A session's first write (a Claude started, or a /clear) looks at the
+  // focused terminal again, so a new session shows at once; a known session's write re-reads the
+  // focused one's (a model or effort change shows at once). Idle sessions rewrite every 10 s, and
+  // those cost nothing.
   watchStatus(cx) {
     cx.spawn(async (cx) => {
       await exec("mkdir", ["-p", statusDir()]).catch(() => null);
       for (;;) {
+        let ids;
         try {
-          await watchFolder(statusDir());
+          ids = statusIds(await watchFolder(statusDir()), statusDir());
         } catch {
           return; // no watching: the 15 s re-read still follows it
         }
+        const fresh = ids === null || ids.some((id) => !this.statusSeen.has(id));
+        for (const id of ids ?? []) this.statusSeen.add(id);
+        if (fresh) {
+          this.resolveControl(cx);
+          continue;
+        }
         const c = this.control;
-        if (!c) continue;
+        if (!c || !ids.includes(c.sessionId)) continue;
         const status = parseStatus(await readTextFile(`${statusDir()}/${c.sessionId}.json`).catch(() => null));
         if (status && this.control === c) {
           this.control = { ...c, status };
@@ -480,9 +503,21 @@ export default class UsageLimits extends View {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .child(label);
     return Popover.new(id).anchor("bottom_left").open(open)
-      .on_open_change((o, cx) => { this.menu = o ? id : this.menu === id ? null : this.menu; cx.notify(); })
+      .on_open_change((o, cx) => {
+        this.menu = o ? id : this.menu === id ? null : this.menu;
+        if (o && id !== "ul-context") this.recheckModels(cx);
+        cx.notify();
+      })
       .trigger(face)
       .content(open ? menu() : div());
+  }
+
+  // The model and effort menus come from the session's account's model list: opening one asks the
+  // account again when the list is over 30 s old, and the open menu follows the answer. A launch or
+  // a rollout shows on the next opening, not up to an hour later.
+  recheckModels(cx) {
+    const p = PROVIDERS.find((x) => x.id === this.control?.providerId);
+    if (p && now() - ((shared(KEY_MODELS) ?? {})[p.id]?.at ?? 0) >= MODELS_RECHECK) this.fetchModels(p, cx);
   }
 
   // Why this menu can't type now (null: it can), from the session's agent status.

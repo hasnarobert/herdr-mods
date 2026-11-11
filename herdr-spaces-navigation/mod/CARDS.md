@@ -20,8 +20,12 @@ tab keys and branch hints.
   shows it, its effort muted after it (`Opus 5.5 · xhigh`), and `ctx N%` on the right, "ctx" quiet
   and the tag in the status line's colours (green below 50%, yellow from 50, red from 80;
   `cards/model.js`, following mods/usage-limits). From
-  `~/.local/state/claude-statusline/<session>.json`, read on the agent's 3 s / 20 s cycle; Claude
-  agents only. Nothing to click.
+  `~/.local/state/claude-statusline/<session>.json`, followed as it writes (2026-11-11, the user's
+  report: a fresh card had no model for up to 20 s, and a model change took as long). The sidebar
+  watches that folder (main.js; `statusWrote` in `cards/data.js`): a session's first write (a
+  Claude started, about 0.6 s in on 2.1.322, or a `/clear`) makes every Claude card due on the
+  spot; a known session's write re-reads only its file, so `/model` and `/effort` show at once.
+  The 3 s / 20 s looks stay as the fallback. Claude agents only. Nothing to click.
 - **Activity: the breathing border.** While the agent works, its border fades 1 → 0.25 → 1 every
   2.2 s (`loop("opacity")`, native). Nothing else moves; "needs you" is still.
 - Colours: border = theme `working` / `blocked` / `done` / `idle`; dashed `unknown` before the
@@ -117,11 +121,13 @@ tab keys and branch hints.
 - `cards/agent.js`: parseAgentState, replayTasks, todoRow, subagentsRow, subagentLines.
 - `cards/card.js`: cardModel (state, border tone, age, rows), age().
 - `cards/view.js`: drawing (gpui).
-- `cards/data.js`: the refresh loops (exec, caches).
+- `cards/data.js`: the refresh loops (exec, caches); `statusWrote` for the model row.
+- `cards/model.js`: parseModelStatus, contextLevel, modelRow, statusIds (a copy of mods/usage-limits').
 - `helpers/git-state.sh`, `helpers/agent-state.sh`.
 - `icons/*.svg`: the row icons (one colour, tinted).
 - `test/*.test.js`: node --test --test-reporter=spec test/*.test.js (from this folder);
-  `test/panel.test.js` drives main.js through `test/harness` (stand-ins for Herdr's modules).
+  `test/panel.test.js` drives main.js through `test/harness` (stand-ins for Herdr's modules);
+  `test/data.test.js` drives `CardData`'s model row timing against a small stand-in world.
 
 ## Progress
 

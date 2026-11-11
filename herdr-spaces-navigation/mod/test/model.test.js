@@ -1,7 +1,7 @@
 // Tests for cards/model.js: the first row, the agent's model, effort and context.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseModelStatus, contextLevel, modelRow } from "../cards/model.js";
+import { parseModelStatus, contextLevel, modelRow, statusIds } from "../cards/model.js";
 
 // What Claude Code gives the status line (~/.local/state/claude-statusline/<session>.json).
 const status = (o = {}) => JSON.stringify({
@@ -45,4 +45,17 @@ test("model row: no effort, no suffix; no context yet, a quiet dash", () => {
   assert.equal(text(row), "ctx —");
   assert.equal(row.tag.tone, "muted");
   assert.equal(modelRow(null), null);
+});
+
+test("statusIds: the sessions whose status line wrote, from a folder watch's paths", () => {
+  const dir = "/home/someone/.local/state/claude-statusline";
+  assert.deepEqual(statusIds([`${dir}/a-1.json`, `${dir}/.a-1.4242`, `${dir}/b.json`, `${dir}/b.json`], dir), ["a-1", "b"], "save-status.sh's temporary file isn't one");
+  assert.deepEqual(statusIds([], dir), []);
+  assert.deepEqual(statusIds(["/elsewhere/c.json"], dir), [], "only files in the folder");
+});
+
+test("statusIds: the folder itself (Herdr's 'refresh everything') can't tell, so null", () => {
+  const dir = "/home/someone/.local/state/claude-statusline";
+  assert.equal(statusIds([`${dir}/a.json`, dir], dir), null);
+  assert.equal(statusIds([`${dir}/`], dir), null);
 });

@@ -2,7 +2,8 @@
 // mod's own modules are the real ones. No program runs: a test answers each one (`answer`), and
 // anything it doesn't answer fails as a missing program would. Files are a map (`files`), agents a
 // list (`agents`). Folder watching isn't there (as when Herdr can't watch a folder) unless `watch`:
-// then `changed()` tells every watcher that something in its folder changed.
+// then `changed(paths)` tells every watcher those files changed (no paths: the folder itself, as
+// Herdr says "refresh everything").
 import { register } from "node:module";
 
 register(new URL("./loader.js", import.meta.url));
@@ -63,7 +64,7 @@ export function harness({ answer = () => null, props = {}, terminal = null, file
     readTextFile: async (path) => state.files[path] ?? null,
     watchFolder: (path) => {
       if (!watch) return Promise.reject(new Error("no folder watch in the test harness"));
-      return new Promise((resolve) => state.watchers.push(() => resolve([path])));
+      return new Promise((resolve) => state.watchers.push((paths) => resolve(paths ?? [path])));
     },
     exec: async (program, args = [], options = {}) => {
       state.execs.push({ program, args, options });
@@ -92,8 +93,8 @@ export function harness({ answer = () => null, props = {}, terminal = null, file
   const open = async (id) => { byId(id).events.on_open_change(true, cx); await drain(); render(); };
   /** Runs the timers that repeat every `ms`, as time passing would. */
   const elapse = async (ms) => { for (const timer of state.timers.filter((x) => x.ms === ms)) timer.fn(cx); await drain(); render(); await drain(); render(); };
-  /** Something changed in a watched folder. */
-  const changed = async () => { for (const wake of state.watchers.splice(0)) wake(); await drain(); render(); await drain(); render(); };
+  /** Something changed in a watched folder: these files (absolute paths), or the folder as a whole. */
+  const changed = async (paths) => { for (const wake of state.watchers.splice(0)) wake(paths); await drain(); render(); await drain(); render(); };
   /** The person focuses another terminal. */
   const focus = async (terminal) => { state.focus = { terminal }; render(); await drain(); render(); await drain(); render(); };
   return { mod, cx, state, nodes, drain, render, start, byId, card, click, open, elapse, changed, focus };

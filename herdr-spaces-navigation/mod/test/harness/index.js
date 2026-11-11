@@ -73,7 +73,7 @@ export function harness({ spacesList = [], panesList = [], terminalsList = [], s
     exec: async (program, args = []) => { state.execs.push({ program, args }); return { code: 1, stdout: "", stderr: "not in tests" }; },
     hc: async () => ({ code: 1, stdout: "", stderr: "" }),
     theme: () => THEME, shared: (k) => state.shared[k] ?? null, setShared: (k, v) => { state.shared[k] = v; },
-    watchFolder: () => new Promise(() => {}), window: () => ({ active: true }), layout: () => layoutTree,
+    watchFolder: (path) => { (state.watched ??= []).push(path); return new Promise(() => {}); }, window: () => ({ active: true }), layout: () => layoutTree,
     pickFolder: async () => null, home: () => "/home/someone", appHome: () => "/home/someone/.config/herdr-app",
     nextCommand: () => (commands.length ? Promise.resolve(commands.shift()) : new Promise((r) => waiting.push(r))), readTextFile: async () => null,
   };

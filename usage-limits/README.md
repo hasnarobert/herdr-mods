@@ -11,7 +11,8 @@ line script; `statusLine.refreshInterval` in both profiles' `settings.json`; the
 
 **Status** — from [nozikov/herdr-usage-limits](https://github.com/nozikov/herdr-usage-limits),
 adapted and restyled 2026-11-07. Captured 2026-11-10 (herdr-app 0.1.13, hc 0.1.18, Claude Code
-2.1.322); its 190 tests pass. Not yet installed on a fresh machine from this repo.
+2.1.322); the model list kept fresher and new sessions shown at once 2026-11-11; its 201 tests
+pass. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `prerequisites/` (both Claude profiles, `claude` on the login PATH,
 `python3`), `status-bar/` (shares the row), omarchy-dotfiles' `claude-statusline/` (the
@@ -29,6 +30,12 @@ My decisions, which the code alone doesn't explain:
   `/effort` or `/compact` into the session as a viewer would (`helpers/type-into.py`), not
   with `hc send`, which waits for 3 quiet seconds. Claude saves a `/model` or `/effort` as the
   profile's default; the helper puts those two keys of `settings.json` back afterwards.
+- **The model menu is never stale for long** (2026-11-11, after Fable 5.2 came out and the Work
+  menu kept a 6-hour-old list): each account's list is kept an hour, and opening the model or
+  effort menu asks again when it is over 30 s old.
+- **A new session shows at once**: its model, effort and ctx appear at its status line's first
+  write (about 0.6 s after `claude` starts), and after a `/clear`; the 15 s re-check is only the
+  fallback.
 - **ctx colours match the Claude status line**: green under 50 %, yellow from 50 %, red from
   80 %. The limits keep their own 70/90. Change both with `statusline-command.sh` if one changes.
 - **The Linear look**, like the other panels.
@@ -62,7 +69,7 @@ My decisions, which the code alone doesn't explain:
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 190 pass, ~20 s
+cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 201 pass, ~20 s
 herdr-app check ~/.config/herdr-app/mods/usage-limits
 . ~/.config/work-profile.env
 jq .statusLine.refreshInterval ~/.claude/settings.json ~/.claude-"$WORK_SLUG"/settings.json   # 10 and 10
@@ -72,8 +79,9 @@ herdr-app status | grep errors                           # errors: []
 ```
 
 By eye (after `layout/`): the bottom-left shows the focused Claude session's model, effort and
-ctx, then a Personal and a Work meter; hovering a meter opens the details. Opening a menu is
-fine. Don't pick an entry in a real session to test it; the tests cover typing.
+ctx, then a Personal and a Work meter; hovering a meter opens the details. A freshly started
+Claude session shows there within about a second. Opening a menu is fine; the model menu lists
+the same models as `/model` in that profile's CLI. Don't pick an entry in a real session to test it; the tests cover typing.
 
 ## Gotchas
 

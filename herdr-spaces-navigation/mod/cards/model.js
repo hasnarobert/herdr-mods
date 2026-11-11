@@ -21,6 +21,22 @@ export function parseModelStatus(text) {
   };
 }
 
+/**
+ * The sessions whose status line wrote, from a folder watch's paths (the status line keeps
+ * <session id>.json in `dir`, written through a dotted temporary file), each once; null when the
+ * batch holds the folder itself, Herdr's "refresh everything", which can't say which. A copy of
+ * mods/usage-limits' statusIds (lib/claude-session.js).
+ */
+export function statusIds(paths, dir) {
+  const ids = new Set();
+  for (const path of paths ?? []) {
+    if (path === dir || path === `${dir}/`) return null;
+    const m = path.startsWith(`${dir}/`) ? /^([0-9A-Za-z-]+)\.json$/.exec(path.slice(dir.length + 1)) : null;
+    if (m) ids.add(m[1]);
+  }
+  return [...ids];
+}
+
 /** The status line's ctx colours (the user's rule): green below 50%, yellow from 50, red from 80. */
 export function contextLevel(percent) {
   if (percent >= 80) return "hot";
