@@ -1,5 +1,5 @@
-// The status bar split in two, so the layout can put other blocks between its parts: the left part
-// (machine, branch, agents) and the palette hint, each drawn by its own copy (props.part).
+// The status bar split in two, so the layout can put other blocks between its parts: the info part
+// (machine and branch) and the palette hint, each drawn by its own copy (props.part).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -9,7 +9,7 @@ const { default: StatusBar } = await import("../main.js");
 
 const THEME = { chrome: "#101114", border: "#ffffff18", muted: "#98999b", dim: "#696a6d", blocked: "#f7768e" };
 
-function render(props) {
+function render(props, { branch = "main", list = [{ status: "idle" }, { status: "working" }, { status: "idle" }] } = {}) {
   const node = (init = {}) => {
     const data = { children: [], calls: {}, ...init };
     const proxy = new Proxy(data, { get(_t, key) {
@@ -26,8 +26,8 @@ function render(props) {
   };
   globalThis.__herdr = {
     div: () => node(), h_flex: () => node(), svg: (src) => node({ src }),
-    spaces: () => [{ active: true, machine: null, branch: "main" }],
-    agents: () => [{ status: "idle" }, { status: "working" }, { status: "idle" }],
+    spaces: () => [{ active: true, machine: null, branch }],
+    agents: () => list,
     theme: () => THEME, run: () => {}, window: () => ({ platform: "linux" }),
     keys: () => [{ section: "global", action: "app.palette", keys: "ctrl-shift-p" }],
     props: () => props,
@@ -42,8 +42,22 @@ test("without a part it is the whole bar, as Herdr ships it", () => {
   assert.equal(text(render({})), "This computer | main | 3 agents | Ctrl+Shift+P  commands");
 });
 
-test("the info part is the machine, branch and agents, without the hint", () => {
-  assert.equal(text(render({ part: "info" })), "This computer | main | 3 agents");
+test("the info part is the machine and branch only: no agents count, no hint", () => {
+  assert.equal(text(render({ part: "info" })), "This computer | main");
+});
+
+test("a blocked agent doesn't bring the agents back into the info part", () => {
+  assert.equal(text(render({ part: "info" }, { list: [{ status: "blocked" }, { status: "idle" }] })), "This computer | main");
+});
+
+test("in the info part a long branch shortens with an ellipsis, the machine stays whole", () => {
+  const branch = "feature/a-very-long-branch-name-that-would-not-fit";
+  const nodes = walk(render({ part: "info", align: "end" }, { branch }));
+  const holder = nodes.find((n) => n.children.includes(branch));
+  assert.ok(holder?.calls.truncate, "the branch truncates");
+  assert.deepEqual(holder.calls.min_w, [0], "and may shrink below its text");
+  const machine = nodes.find((n) => n.children.includes("This computer"));
+  assert.equal(machine.calls.truncate, undefined, "the machine is never cut");
 });
 
 test("the hint part is only the palette hint, against the right edge", () => {
@@ -62,7 +76,7 @@ test("every part has the bar's own look, so the parts read as one bar", () => {
 
 test("the info part can sit against the right end (align: end), next to the hint", () => {
   const root = render({ part: "info", align: "end" });
-  assert.equal(text(root), "This computer | main | 3 agents");
+  assert.equal(text(root), "This computer | main");
   assert.ok(root.calls.justify_end, "against the right end");
   assert.equal(render({ part: "info" }).calls.justify_end, undefined, "left, as before, without align");
 });

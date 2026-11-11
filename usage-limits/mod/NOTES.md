@@ -143,10 +143,11 @@ switch.
 ## Wiring
 
 - `layouts/main-navigation.json`: the 28 px `status` block became the row `status-row`, not
-  resizable: `usage-limits` (weight 3, min 130: the session control, then the limits, from the
-  left), `status` (`mods/status-bar` with `part: "info", align: "end"`, weight 1: This computer,
-  branch, agents, against the right) and `status-hint` (`mods/status-bar` with `part: "hint"`,
-  150 px): the palette hint at the right end. `mods/status-bar` is a clone of Herdr's
+  resizable: `usage-limits` (weight 1, min 130: the session control, then the limits, from the
+  left, over the rest of the row) and `status` (`mods/status-bar` with `part: "info",
+  align: "end"`, 260 px: This computer and the branch, against the right; no agents count). Since
+  2026-11-11 there is no palette-hint block (`status-hint`, 150 px) and `status` is no longer a
+  quarter of the row, so the limits have room for their bars. `mods/status-bar` is a clone of Herdr's
   `workspace-status` (0.1.13) that can draw either part, or the whole bar without a part. To go
   back, put the old block back:
   `{ "id": "status", "type": "block", "content": { "mod": "workspace-status" }, "size": { "px": 28 } }`.

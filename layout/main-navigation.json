@@ -195,7 +195,7 @@
               "id": "usage-limits",
               "type": "block",
               "size": {
-                "weight": 3
+                "weight": 1
               },
               "min": 130,
               "content": {
@@ -206,26 +206,13 @@
               "id": "status",
               "type": "block",
               "size": {
-                "weight": 1
+                "px": 260
               },
               "content": {
                 "mod": "status-bar",
                 "props": {
                   "part": "info",
                   "align": "end"
-                }
-              }
-            },
-            {
-              "id": "status-hint",
-              "type": "block",
-              "size": {
-                "px": 150
-              },
-              "content": {
-                "mod": "status-bar",
-                "props": {
-                  "part": "hint"
                 }
               }
             }

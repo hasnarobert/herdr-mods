@@ -1,8 +1,9 @@
 // Herdr's status bar (a clone of the shipped workspace-status), split so the layout can put other
-// blocks between its parts. props.part: "info" draws the machine, branch and agents (against the
-// right end with props.align "end"); "hint" only the palette hint, against the right edge; none,
-// the whole bar as shipped. main-navigation shows the usage limits (with the focused Claude
-// session), then info against the right end, then the hint.
+// blocks between its parts. props.part: "info" draws the machine and branch (against the right end
+// with props.align "end"), no agents count: the Spaces cards show the agents; "hint" only the
+// palette hint, against the right edge; none, the whole bar as shipped. main-navigation shows the
+// usage limits (with the focused Claude session), then a narrow fixed info block at the right end,
+// so the limits get the rest of the row.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, theme, run, window, keys, props } from "herdr";
@@ -29,11 +30,20 @@ export default class WorkspaceStatus extends View {
     const list = agents();
     const needs = list.filter(a => a.status === "blocked").length;
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
-    return bar.px(14).gap(16).when(part === "info" && props()?.align === "end", el => el.justify_end())
+    if (part === "info") {
+      // A fixed-width block: the machine stays whole, a long branch shortens with an ellipsis.
+      const branch = () => h_flex().gap(6).items_center().min_w(0)
+        .child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none())
+        .child(div().min_w(0).truncate().child(space.branch));
+      return bar.px(14).gap(16).when(props()?.align === "end", el => el.justify_end())
+        .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer").flex_none())
+        .when(Boolean(space?.branch), el => el.child(branch()));
+    }
+    return bar.px(14).gap(16)
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
       .when(Boolean(space?.branch), el => el.child(label("branch", space.branch)))
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} agents`)
         .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} needs you`))))
-      .when(part !== "info", el => el.child(div().flex_1()).child(hint()));
+      .child(div().flex_1()).child(hint());
   }
 }
