@@ -70,7 +70,8 @@ function endStep(card, t, ago) {
   if (status.name === 'merged') return { tone: 'ok', label: pr.baseRefName ? t('merged_to', pr.baseRefName) : t('merged'), note: pr.mergedAt ? ago(Date.parse(pr.mergedAt)) : '' };
   if (status.name === 'closed') return { tone: 'todo', label: t('closed'), note: pr.closedAt ? ago(Date.parse(pr.closedAt)) : '' };
   if (status.name === 'conflict') return { tone: 'bad', label: t('conflict'), note: '' };
-  if (pr.mergeStateStatus === 'BEHIND') return { tone: 'warn', label: t('behind'), note: '' };
+  // Local change (2026-11-11): also when GitHub would offer Update branch (local.js isBehind).
+  if (pr.mergeStateStatus === 'BEHIND' || pr.viewerCanUpdateBranch === true) return { tone: 'warn', label: t('behind'), note: '' };
   if (pr.mergeStateStatus === 'BLOCKED' && status.ci.kind !== 'failed' && status.review === 'approved') return { tone: 'warn', label: t('blocked'), note: '' };
   if (status.name === 'ready' && pr.mergeable === 'MERGEABLE') return { tone: 'wait', label: t('ready'), note: '' };
   return { tone: 'todo', label: t('merge'), note: '' };

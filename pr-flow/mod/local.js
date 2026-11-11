@@ -212,6 +212,38 @@ export function ciFixPrompt(card, checks) {
   return lines.join("\n");
 }
 
+// ---- Behind its base: the prompt the "Update branch" button sends -----------------------------
+
+/**
+ * The open PR's branch is behind its base: GitHub's merge state says BEHIND, or GitHub would offer
+ * its own Update branch button (viewerCanUpdateBranch), which also holds while a running check
+ * ("UNSTABLE") or a review rule ("BLOCKED") outranks BEHIND in the one-word merge state.
+ */
+export function isBehind(card) {
+  const pr = card?.pr;
+  return Boolean(pr && String(pr.state).toUpperCase() === "OPEN" && (pr.mergeStateStatus === "BEHIND" || pr.viewerCanUpdateBranch === true));
+}
+
+/**
+ * The prompt that asks the PR's Claude session to bring its branch up to date with the base: merge
+ * the base in, as GitHub's own Update branch button does (no rebase, so no force push), resolve
+ * the conflicts or ask, verify, commit. Pushing stays with you, as in the other prompts.
+ */
+export function updatePrompt(card) {
+  const pr = card.pr, R = card.repo, n = card.number, branch = pr.headRefName, base = pr.baseRefName;
+  return [
+    `Pull request #${n} in ${R} is behind its base branch, ${base}: ${pr.url ?? card.url}`,
+    `It's "${plain(pr.title)}", on ${branch}. ${base} has moved on since, and GitHub wants the branch up to date before it can merge.`,
+    "",
+    `1. Fetch: \`git fetch origin ${base}\`. Work on ${branch}; if there are uncommitted changes, commit or stash them first and tell me which.`,
+    `2. Merge the base in: \`git merge origin/${base}\`, as GitHub's Update branch button does. Don't rebase: the PR keeps its history and needs no force push.`,
+    `3. If it conflicts, resolve each conflict so both sides' changes keep doing what they meant. If one needs a decision the code can't tell you, stop and ask me.`,
+    `4. Check what came in from ${base} against this branch's changes: build, and run the tests that cover both. Fix what the merge broke, and commit on ${branch}.`,
+    "",
+    `Don't push until I say so. End with what came in from ${base}, each conflict and how you resolved it, and how you verified it.`,
+  ].join("\n");
+}
+
 // ---- Merging, as GitHub's merge button does it -------------------------------------------------
 
 const commitsText = (n) => (n == null ? "The commits" : `The ${n} commit${n === 1 ? "" : "s"}`);

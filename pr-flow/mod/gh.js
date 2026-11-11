@@ -8,6 +8,7 @@ const PR_FIELDS = [
 ].join(',');
 
 const THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod pullRequest(number:$number){
+  viewerCanUpdateBranch
   reviewThreads(first:100){nodes{isResolved isOutdated path line diffSide comments(first:20){nodes{author{login} body}}}}
   commits(last:1){totalCount nodes{commit{committedDate}}}
   closingIssuesReferences(first:10){nodes{number title state stateReason url repository{nameWithOwner}}}
@@ -68,6 +69,9 @@ export function createGh(exec) {
         // Local change: the ways this repo allows merging, GitHub's default way for you, the commit count.
         repoMeta: (({ mergeCommitAllowed: merge, squashMergeAllowed: squash, rebaseMergeAllowed: rebase, viewerDefaultMergeMethod }) =>
           ({ merge, squash, rebase, default: viewerDefaultMergeMethod ?? null, commits: pull.commits.totalCount ?? null }))(data.data.repository),
+        // Local change (2026-11-11): GitHub's own Update branch condition: the branch is behind its
+        // base and you may update it. The merge state ("BEHIND") hides it while a check runs.
+        canUpdateBranch: pull.viewerCanUpdateBranch ?? null,
       };
     },
     fetchRuns: async (repo, sha) => (await json(['api', `repos/${repo}/actions/runs?head_sha=${sha}&per_page=50`])).workflow_runs.map((r) => ({

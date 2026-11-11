@@ -15,6 +15,7 @@ const STRINGS = {
     address: (n) => (n ? `Address comments · ${n}` : 'Address comments'), address_tip: (who) => `Sends ${who} a prompt to read this PR's comments and address them`,
     address_none: "No Claude session is on this PR's branch", address_blocked: 'That session is waiting for your answer: answer it first', address_sent: (who) => `Sent to ${who}`,
     fix_ci: (n) => (n > 1 ? `Fix CI · ${n} failed` : 'Fix CI'), fix_tip: (who) => `Sends ${who} a prompt to find why CI failed and fix it`,
+    update_branch: 'Update branch', update_tip: (who, base) => `Sends ${who} a prompt to merge ${base} into this branch, resolve any conflicts and check it still works`,
     merge_into: (base) => `into ${base}`, merged_note: (n, base) => `Merged #${n} into ${base}`,
     gh_title: 'GitHub CLI is not ready', gh_body: 'Run gh auth login in a terminal, then refresh.',
     no_diff: 'No text changes.', diff_failed: 'Could not load the changes. Open the PR on GitHub.', log_failed: 'Could not load the log. Open it on GitHub.', open_github: 'Open on GitHub', log_more: 'Full log',

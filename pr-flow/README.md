@@ -11,8 +11,8 @@ is closed.
 
 **Status** — from [jjangsky/herdr-pr-flow](https://github.com/jjangsky/herdr-pr-flow) 0.5.0
 (MIT), with local changes made in November 2026. Captured 2026-11-10 (herdr-app 0.1.13, gh
-2.103.3); its 3 tests pass. Lists only the current repository since 2026-11-10. Not yet
-installed on a fresh machine from this repo.
+2.103.3); its 17 tests pass. Lists only the current repository since 2026-11-10; Update branch
+since 2026-11-11. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh`, logged in. `linear/` (optional: Linear keys in PR titles open it).
 
@@ -36,13 +36,18 @@ the header of `mod/main.js`):
   listed.
 - **Linear keys** in a PR's title or branch open the Linear panel at that issue
   (`linear.open`). The Spaces cards open a PR here (`pr-flow.open`).
-- **Copilot's latest review**, a "review again" button, **Address comments** and **Fix CI**
-  (each sends the PR's Claude session a prompt), and **merge** with the repo's allowed methods
-  and a Confirm step.
+- **Copilot's latest review**, a "review again" button, **Address comments**, **Fix CI** and
+  **Update branch** (each sends the PR's Claude session a prompt), and **merge** with the repo's
+  allowed methods and a Confirm step.
+- **Update branch** (2026-11-11) sits under the Behind base step. The prompt merges the base in
+  (`git merge origin/<base>`, as GitHub's own Update branch does: no rebase, no force push),
+  resolves conflicts or asks, builds and tests, commits, and doesn't push. "Behind" is GitHub's
+  `viewerCanUpdateBranch` as well as its merge state: the merge state is one word, and a running
+  check (`UNSTABLE`) or a review rule (`BLOCKED`) hides `BEHIND`.
 - Ctrl+Enter sends a diff comment (Super+Enter is Omarchy's terminal key).
 
 It writes to GitHub only when I send a diff comment, ask Copilot for a review, or confirm a
-merge; it types into a session only on Address comments or Fix CI.
+merge; it types into a session only on Address comments, Fix CI or Update branch.
 
 ## Apply
 
@@ -57,7 +62,7 @@ merge; it types into a session only on Address comments or Fix CI.
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/pr-flow && node --test --test-reporter=spec test/*.test.js   # 3 pass
+cd ~/.config/herdr-app/mods/pr-flow && node --test --test-reporter=spec test/*.test.js   # 17 pass
 herdr-app check ~/.config/herdr-app/mods/pr-flow
 gh auth status
 herdr-app status | grep errors                     # errors: []
@@ -68,7 +73,8 @@ jq '.["pr-flow.attention"]' ~/.config/herdr-app/shared.json   # {"count": …, "
 By eye (after `layout/` and `tabs-run/`): the PRs button opens the focused repository's PRs,
 its name in the header; focusing a terminal in another repository switches the list, and one
 outside any repository shows "Not a GitHub repository". A PR opens its steps (CI, review,
-merge). Don't merge, comment or ask Copilot to test it.
+merge); a PR behind its base shows Behind base with an Update branch button, even while a check
+runs. Don't merge, comment, ask Copilot or press Update branch to test it.
 
 ## Gotchas
 

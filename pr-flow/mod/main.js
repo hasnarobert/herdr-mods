@@ -18,12 +18,13 @@
 //   that asks Copilot to review again, and one that sends the PR's Claude session (the agent on
 //   its branch) a prompt to address the comments (reviewExtras, local.js addressPrompt).
 // - Under a failed CI step: Fix CI, which sends that session a prompt to find why and fix it
-//   (ciExtras, local.js ciFixPrompt). At Ready to merge: GitHub's merge button, its arrow
+//   (ciExtras, local.js ciFixPrompt). Under Behind base: Update branch, which sends it a prompt to
+//   merge the base in and resolve the conflicts (updateExtras, local.js updatePrompt; 2026-11-11). At Ready to merge: GitHub's merge button, its arrow
 //   choosing a merge commit, squash or rebase (those the repo allows, remembered per repo),
 //   then Confirm, which merges the commit shown (mergeControl).
 // It writes to GitHub only when you send a diff comment, ask Copilot for a review or confirm a
 // merge (upstream's own `merge` prop stays unset), and types into a session only when you
-// press Address comments or Fix CI.
+// press Address comments, Fix CI or Update branch.
 //
 // PR Flow: every PR your agents opened and where it is. A side panel with a list; a PR opens
 // in the same panel. It only reads: nothing here writes to GitHub or sends to an agent.
@@ -37,7 +38,7 @@ import { facts, steps, openThreads, logTail, flowLine, flowRows, jobSteps, issue
 import { focusFolder, inRepo } from "./here.js";
 import { parseDiff, commentTarget, withComments } from "./diff.js";
 import { parseDuration, sanitize } from "./text.js";
-import { LINEAR_TEAMS, linearKey, attention, copilotReview, addressPrompt, failedChecks, withSteps, ciFixPrompt, mergeOptions, mergeChoice } from "./local.js";
+import { LINEAR_TEAMS, linearKey, attention, copilotReview, addressPrompt, failedChecks, withSteps, ciFixPrompt, isBehind, updatePrompt, mergeOptions, mergeChoice } from "./local.js";
 
 const MOD = "pr-flow";
 const VIEW_KEY = "pr-flow.view";
@@ -765,7 +766,7 @@ export default class PrFlow extends View {
     const tr = this.t, pr = card.pr, open = String(pr.state).toUpperCase() === "OPEN";
     const cp = copilotReview(card, { askedAt: this.copilotAsked.get(card.url) ?? null });
     const busy = this.reviewBusy?.url === card.url ? this.reviewBusy.kind : null;
-    const note = this.reviewNote?.url === card.url && this.reviewNote.kind !== "fix" ? this.reviewNote : null;
+    const note = this.reviewNote?.url === card.url && !["fix", "update"].includes(this.reviewNote.kind) ? this.reviewNote : null;
     const agent = card.agent, who = agent ? `${agent.app} · ${agent.name}` : "";
     const threads = (card.threads ?? []).filter((x) => !x.isResolved && !x.isOutdated).length;
     const sev = (level) => ({ Critical: t.ansi1, High: t.ansi1, Medium: t.ansi3, Low: t.ansi4 }[level] ?? t.muted);
@@ -881,6 +882,28 @@ export default class PrFlow extends View {
       .when(Boolean(note), (e) => e.child(div().w_full().text_size(11.5).text_color(note.ok ? t.muted : t.ansi1).child(note.text)));
   }
 
+  // Local change: under Behind base, a button that sends the PR's Claude session a prompt to merge
+  // the base in and resolve the conflicts (local.js updatePrompt), drawn like Fix CI.
+  updateExtras(card, t) {
+    const tr = this.t, agent = card.agent;
+    const busy = this.reviewBusy?.url === card.url ? this.reviewBusy.kind : null;
+    const note = this.reviewNote?.url === card.url && this.reviewNote.kind === "update" ? this.reviewNote : null;
+    const enabled = Boolean(agent) && agent.status !== "blocked" && !busy;
+    const tip = !agent ? tr("address_none") : agent.status === "blocked" ? tr("address_blocked") : tr("update_tip", `${agent.app} · ${agent.name}`, card.pr.baseRefName);
+    return v_flex().w_full().pt(6).gap(6)
+      .child(h_flex().w_full().child(h_flex().id("update-branch").h(26).px(8).gap(6).flex_none().items_center().rounded(6).text_size(12)
+        .bg(t.raised).border_1().border_color(t.border).text_color(enabled ? t.foreground : t.dim)
+        .when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.updateBranch(card, cx)))
+        .tooltip(tip)
+        .child(busy === "update" ? icon("spinner", 12, t.working).spin(900) : image("icons/claude.svg").size(13).flex_none())
+        .child(tr("update_branch"))))
+      .when(Boolean(note), (e) => e.child(div().w_full().text_size(11.5).text_color(note.ok ? t.muted : t.ansi1).child(note.text)));
+  }
+
+  updateBranch(card, cx) {
+    this.sendPrompt(card, "update", async () => updatePrompt(card), cx);
+  }
+
   readyToMerge(card) {
     const pr = card.pr;
     return Boolean(pr && String(pr.state).toUpperCase() === "OPEN" && !pr.isDraft && pr.mergeable === "MERGEABLE" && card.status?.name === "ready");
@@ -962,6 +985,7 @@ export default class PrFlow extends View {
         .when(Boolean(row.review) && Boolean(card.pr), (e) => e.child(this.reviewExtras(card, t)))
         .when(Boolean(row.ci) && Boolean(card.pr) && this.ciFailed(card), (e) => e.child(this.ciExtras(card, t)))
         .when(Boolean(row.end) && this.readyToMerge(card), (e) => e.child(this.mergeControl(card, t)))
+        .when(Boolean(row.end) && isBehind(card), (e) => e.child(this.updateExtras(card, t)))
         .when(row.run, (e) => e.child(h_flex().pt(2).gap(10)
           .when(row.failed, (x) => x.child(link(`log-${row.id}`, tr("run_log"), () => this.openViewer({ kind: "log", repo: card.repo, runId: String(row.id), name: row.label, url: row.url, title: card.pr.title, number: card.number }))))
           .child(link(`web-${row.id}`, "GitHub", () => openExternal(row.url)))))

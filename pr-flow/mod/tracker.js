@@ -121,7 +121,8 @@ export function createTracker({ gh, remoteOf, store, settings, now = Date.now })
       }
       entry.branch ||= pr.headRefName;
       const issues = (extra.issues ?? []).map((i) => ({ ...i, title: sanitize(i.title) }));
-      live.set(url, { pr: clean(pr), threads: extra.threads, issues, reviewMeta: extra.reviewMeta ?? null, repoMeta: extra.repoMeta ?? null, fetchedAt: now() });
+      // Local change: GitHub's Update branch condition rides on the PR (gh.js fetchThreads).
+      live.set(url, { pr: { ...clean(pr), viewerCanUpdateBranch: extra.canUpdateBranch ?? null }, threads: extra.threads, issues, reviewMeta: extra.reviewMeta ?? null, repoMeta: extra.repoMeta ?? null, fetchedAt: now() });
       lastError = '';
       if (pr.state === 'MERGED') await refreshFlow(url);
       prune();
