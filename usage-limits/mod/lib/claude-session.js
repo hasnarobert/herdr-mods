@@ -154,12 +154,25 @@ export function typistNote(r) {
   return null;
 }
 
-/** The three parts on the bar; the context wears the status line's ctx colours (contextLevel). */
+// One colour per model family, any version: the Spaces cards' (herdr-spaces-navigation
+// cards/model.js, the user's pick: Fable fuchsia), so a model looks the same on the bar as on its
+// card. A mod can import only its own files, so this is a copy: change both together.
+export const MODEL_COLORS = { fable: "#ff5cf0", opus: "#7aa2f7", sonnet: "#2ac3de", haiku: "#c0caf5" };
+
+/** The colour of a model's family ("Fable 5.2" → fuchsia), or null for one of no known family. */
+export function modelColor(name) {
+  const family = /\b(fable|opus|sonnet|haiku)\b/i.exec(String(name ?? ""))?.[1];
+  return family ? MODEL_COLORS[family.toLowerCase()] : null;
+}
+
+/** The three parts on the bar; the model wears its family's colour (modelColor, null: the bar's
+ *  quiet one), the context the status line's ctx colours (contextLevel). */
 export function controlView(status) {
   if (!status) return null;
   const known = status.context != null;
   return {
     model: status.model,
+    modelColor: modelColor(status.model),
     effort: status.effort,
     context: known ? `ctx ${status.context}%` : "ctx —",
     level: known ? contextLevel(status.context) : "ok",

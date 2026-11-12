@@ -18,8 +18,13 @@ context with small dots between them (`▣ Opus 5.5 • xhigh • ctx 38%`). The
 `~/.claude/statusline-command.sh` colours its own (the user's call, `contextLevel` in `lib/format.js`):
 green below 50%, yellow from 50%, red from 80%, decimals dropped (49.7% shows 49%, green); the hover
 panel's session context too. The limits keep amber from 70% and red from 90%. The word "ctx" is quiet
-(10.5 px, dim) like the limits' "5h"; only the percent takes the colour. Each part is a button that
-opens a menu above it, a card like the limits panel (a title row, sections between lines):
+(10.5 px, dim) like the limits' "5h"; only the percent takes the colour. The model's name wears its
+family's colour (2026-11-12, the user's ask, after the Spaces cards got them): Fable `#ff5cf0`
+(fuchsia), Opus `#7aa2f7`, Sonnet `#2ac3de`, Haiku `#c0caf5`, any version; any other model and the
+effort stay muted. `MODEL_COLORS`/`modelColor` in `lib/claude-session.js` are a copy of
+herdr-spaces-navigation's `cards/model.js` (a mod imports only its own files): change both together.
+Each part is a button that opens a menu above it, a card like the limits panel (a title row,
+sections between lines):
 
 - **Model:** the models that session's account offers, the one in use checked, older ones under
   "Older". The list is the account's CLI's own (its `initialize` reply), kept an hour; opening the

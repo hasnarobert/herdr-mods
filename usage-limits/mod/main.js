@@ -482,7 +482,7 @@ export default class UsageLimits extends View {
       .child(div().id("ul-session-icon").h(20).pr(3).flex().items_center().flex_none()
         .tooltip(`The Claude session in the focused terminal${account ? ` · ${account} account` : ""}`)
         .child(svg(icon("square-terminal")).size(13).text_color(t.muted)))
-      .child(this.menuButton("ul-model", c.model, t.muted, () => this.modelMenu(t), t))
+      .child(this.menuButton("ul-model", c.model, c.modelColor ?? t.muted, () => this.modelMenu(t), t))
       .when(c.effort != null, (e) => e.child(dot(1)).child(this.menuButton("ul-effort", c.effort, t.muted, () => this.effortMenu(t), t)))
       .child(dot(c.effort != null ? 2 : 1))
       .child(this.menuButton("ul-context", this.contextLabel(c, t), c.context === "ctx —" ? t.dim : levelColor(c.level, t), () => this.contextMenu(t), t));

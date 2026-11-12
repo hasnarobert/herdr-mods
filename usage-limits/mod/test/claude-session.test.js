@@ -2,7 +2,7 @@
 // models its account offers, what gets typed, and how the typist (helpers/type-into.py) is run and read.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseStatus, parseModels, modelMenu, effortLevels, controlView, controlWidth, blockedReason, statusIds, COMMANDS, COMPACT_KEEP_PROMPT, TYPIST, typistArgs, typistResult, typistNote } from "../lib/claude-session.js";
+import { parseStatus, parseModels, modelMenu, effortLevels, controlView, controlWidth, modelColor, blockedReason, statusIds, COMMANDS, COMPACT_KEEP_PROMPT, TYPIST, typistArgs, typistResult, typistNote } from "../lib/claude-session.js";
 
 // As Claude Code hands it to the status line (2.1.318), trimmed to what matters.
 const STATUS = JSON.stringify({
@@ -96,10 +96,29 @@ test("the keep-the-work prompt is the one agreed on, on one line", () => {
   assert.doesNotMatch(COMPACT_KEEP_PROMPT, /\n/);
 });
 
+// The Spaces cards' model colours (herdr-spaces-navigation cards/model.js), so a model looks the
+// same on the bar as on its card: one per family, any version.
+test("modelColor: one colour per model family, whatever the version, as on the Spaces cards", () => {
+  assert.equal(modelColor("Fable 5.2"), "#ff5cf0");
+  assert.equal(modelColor("Fable 5.1"), "#ff5cf0");
+  assert.equal(modelColor("Opus 5.5"), "#7aa2f7");
+  assert.equal(modelColor("Sonnet 5.5"), "#2ac3de");
+  assert.equal(modelColor("Haiku 5.5"), "#c0caf5");
+  assert.equal(modelColor("fable 6"), "#ff5cf0", "any case");
+  assert.equal(modelColor("Mythos 1"), null, "no known family: no colour");
+  assert.equal(modelColor("Opusculum 2"), null, "the family is a whole word");
+  assert.equal(modelColor(null), null);
+});
+
+test("controlView: a model of no known family has no colour", () => {
+  assert.equal(controlView({ ...parseStatus(STATUS), model: "Mythos 1" }).modelColor, null);
+  assert.equal(controlView({ ...parseStatus(STATUS), model: "Fable 5.2" }).modelColor, "#ff5cf0");
+});
+
 test("controlView: what the bar shows, the context coloured like the status line's ctx", () => {
-  assert.deepEqual(controlView(parseStatus(STATUS)), { model: "Opus 5.5", effort: "xhigh", context: "ctx 35%", level: "ok" });
+  assert.deepEqual(controlView(parseStatus(STATUS)), { model: "Opus 5.5", modelColor: "#7aa2f7", effort: "xhigh", context: "ctx 35%", level: "ok" });
   const full = { ...parseStatus(STATUS), context: 92, effort: null };
-  assert.deepEqual(controlView(full), { model: "Opus 5.5", effort: null, context: "ctx 92%", level: "hot" });
+  assert.deepEqual(controlView(full), { model: "Opus 5.5", modelColor: "#7aa2f7", effort: null, context: "ctx 92%", level: "hot" });
   assert.equal(controlView({ ...full, context: null }).context, "ctx —");
   assert.equal(controlView(null), null);
 });

@@ -147,7 +147,7 @@ const MODELS_REPLY = JSON.stringify({ type: "control_response", response: { subt
 const status = (model, id, effort, pct) => JSON.stringify({ session_id: "sess-w", model: { id, display_name: model }, effort: { level: effort }, context_window: { used_percentage: pct } });
 
 // The focused terminal (t9) runs a work session (pid 4242 → session sess-w) on Sonnet 5.5, high, 42%.
-function session({ agent = "idle", watch = false } = {}) {
+function session({ agent = "idle", watch = false, model = ["Sonnet 5.5", "claude-sonnet-5-5"] } = {}) {
   const base = answers();
   let h = null;
   const answer = (program, args) => {
@@ -163,7 +163,7 @@ function session({ agent = "idle", watch = false } = {}) {
   };
   const files = {
     [`${WORK}/sessions/4242.json`]: JSON.stringify({ pid: 4242, sessionId: "sess-w" }),
-    [STATUS_FILE("sess-w")]: status("Sonnet 5.5", "claude-sonnet-5-5", "high", 42),
+    [STATUS_FILE("sess-w")]: status(model[0], model[1], "high", 42),
   };
   h = harness({ answer, terminal: "t9", files, agents: [{ address: "t9", status: agent, app: "claude-code" }], watch });
   return h;
@@ -452,6 +452,24 @@ test("the ctx word is quiet like the limits' 5h; only the percent wears the leve
   const value = nodes.find((n) => n.children.includes("42%"));
   assert.ok(value && !value.children.includes("ctx"), "the percent is apart from the word");
   assert.deepEqual(h.byId("ul-context-face").calls.text_color, [THEME.ansi2], "42%: green, as the status line");
+});
+
+test("the model wears its family's colour, as on the Spaces cards; the effort stays quiet", async () => {
+  const h = session();
+  await h.start();
+  assert.equal(text(h.byId("ul-model-face")), "Sonnet 5.5");
+  assert.deepEqual(h.byId("ul-model-face").calls.text_color, ["#2ac3de"], "Sonnet: cyan");
+  assert.deepEqual(h.byId("ul-effort-face").calls.text_color, [THEME.muted], "the effort as before");
+  const f = session({ model: ["Fable 5.2", "claude-fable-5-2"] });
+  await f.start();
+  assert.deepEqual(f.byId("ul-model-face").calls.text_color, ["#ff5cf0"], "Fable: fuchsia");
+});
+
+test("a model of no known family keeps the quiet colour on the bar", async () => {
+  const h = session({ model: ["Mythos 1", "claude-mythos-1"] });
+  await h.start();
+  assert.equal(text(h.byId("ul-model-face")), "Mythos 1");
+  assert.deepEqual(h.byId("ul-model-face").calls.text_color, [THEME.muted]);
 });
 
 test("small centred dots separate model, effort and context", async () => {
