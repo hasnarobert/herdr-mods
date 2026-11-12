@@ -11,9 +11,9 @@ block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared s
 **Status** — [carlosgarciapuerta/herdr-spaces-navigation](https://github.com/carlosgarciapuerta/herdr-spaces-navigation)
 (a fork of Herdr's shipped `spaces` 0.1.10, with [herdr-space-folders](https://github.com/jankeesvw/herdr-space-folders)'
 folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09. Captured
-2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11; its
-91 tests pass. Not yet installed on a fresh machine from
-this repo.
+2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
+is in the model's colour since 2026-11-12; its 96 tests pass. Not yet installed on a fresh
+machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
 status line hook (the model row); `git/`, `pr-flow/`, `ci-dash/`, `linear/` (the rows open
@@ -36,6 +36,12 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 - **The model row follows the status line as it writes** (2026-11-11): a new session's model
   shows about 0.6 s after Claude starts, and a `/model` or `/effort` change at once, not at the
   next 20 s look.
+- **The model in its colour** (2026-11-12, chosen from browser mockups): the sparkle and the
+  model's name take its family's colour, any version, so I can tell at a glance which agents
+  run which model; the effort stays grey. Fable is fuchsia (`#ff5cf0`, louder than the rest on
+  purpose), Opus blue (`#7aa2f7`), Sonnet cyan (`#2ac3de`), Haiku pale grey-blue (`#c0caf5`).
+  Fixed colours, none green, amber or red (those mean state on the cards). Any other model
+  stays grey.
 - **Clicks**: Git row → Git panel; PR row → PRs panel at that PR (shared `pr-flow.open`); CI row
   → CI panel filtered to the branch (`ci-dash.open`); Linear row → Linear panel at the issue
   (`linear.open`).
@@ -66,7 +72,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 91 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 96 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
@@ -74,7 +80,8 @@ herdr-app status | grep errors                                                  
 
 By eye (after `layout/` and `keys/`): each space lists only its agent tabs, as cards; a
 working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows; a
-freshly started Claude session's card shows its model row within about a second.
+freshly started Claude session's card shows its model row within about a second, the model's
+name and sparkle in its colour (Fable fuchsia, Opus blue).
 Don't click cards in my window to test them; `test/panel.test.js` drives clicks and keys
 through `test/harness/`.
 

@@ -72,6 +72,41 @@ test("an agent tab is a card with every row, in order; other tabs don't show", a
   }
 });
 
+// The model row in its model's colour (the user's mockup A): the sparkle and the name, not the effort.
+const modelParts = (h, id) => {
+  const row = h.byId(`${id}-model`);
+  const icon = row.children[0].__data;
+  const [lead, suffix] = row.children[1].__data.children.map((c) => c.__data);
+  return { icon, lead, suffix };
+};
+
+test("the model row's sparkle and name take the model's colour; the effort stays quiet", async () => {
+  const h = setup();
+  await h.start();
+  fill(h);
+  h.mod.cards.agent.get("t1").state.model = { model: "Fable 5.2", effort: "high", context: 3 };
+  h.render();
+  const { icon, lead, suffix } = modelParts(h, "card-tb1");
+  assert.match(icon.src, /model\.svg$/);
+  assert.deepEqual(icon.calls.text_color, ["#ff5cf0"], "the sparkle is fuchsia");
+  assert.deepEqual(lead.calls.text_color, ["#ff5cf0"], "so is the name");
+  assert.equal(textOf(lead), "Fable 5.2");
+  assert.deepEqual(suffix.calls.text_color, [THEME.dim], "the effort stays dim");
+});
+
+test("a model of no known family keeps the grey model row", async () => {
+  const h = setup();
+  await h.start();
+  fill(h);
+  h.mod.cards.agent.get("t1").state.model = { model: "Mythos 1", effort: "high", context: 3 };
+  h.render();
+  const { icon, lead } = modelParts(h, "card-tb1");
+  assert.notDeepEqual(icon.calls.text_color, ["#ff5cf0"]);
+  assert.deepEqual(icon.calls.text_color, [THEME.dim], "the usual quiet sparkle");
+  assert.equal(lead.calls.text_color.length, 1);
+  assert.ok(!["#ff5cf0", "#7aa2f7", "#2ac3de", "#c0caf5"].includes(lead.calls.text_color[0]), "the usual grey name");
+});
+
 // A card is two layers: the bar (the whole card's rounded shape in the state colour) and, over it,
 // the body (the card's background and everything in it) starting 5 px in, with square left corners.
 // What shows of the bar is D's: rounded where it meets the card's edge, straight inside.

@@ -49,13 +49,14 @@ function tag(tg, p) {
     .children(tg.parts.map((part) => (part.tone ? div().text_color(p.tone[part.tone]).child(part.text) : div().child(part.text))));
 }
 
-// The icon, the ID muted, the name (cut short when tight), a muted note, then the state tag.
+// The icon, the ID muted, the name (cut short when tight), a muted note, then the state tag. A
+// row's `tint` (the model row's family colour) colours its icon and name.
 function rowFace(row, p, extra = null) {
   return h_flex().h(19).px(4).mx(-4).gap(6).rounded(4).items_center().text_size(11.5)
-    .child(svg(`${ICONS}/${row.icon}.svg`).size(12).flex_none().text_color(p.tone[row.iconTone] ?? p.dim))
+    .child(svg(`${ICONS}/${row.icon}.svg`).size(12).flex_none().text_color(row.tint ?? p.tone[row.iconTone] ?? p.dim))
     .child(h_flex().flex_1().min_w(0).gap(4).items_center()
       .when(Boolean(row.prefix), (el) => el.child(div().flex_none().text_color(p.dim).child(row.prefix)))
-      .child(div().min_w(0).flex_shrink(1).truncate().text_color(row.strike ? p.dim : p.lead).when(Boolean(row.strike), (el) => el.line_through()).child(row.lead ?? ""))
+      .child(div().min_w(0).flex_shrink(1).truncate().text_color(row.tint ?? (row.strike ? p.dim : p.lead)).when(Boolean(row.strike), (el) => el.line_through()).child(row.lead ?? ""))
       .when(Boolean(row.suffix), (el) => el.child(div().flex_none().text_color(p.dim).child(row.suffix))))
     .child(tag(row.tag, p))
     .when(Boolean(extra), (el) => el.child(extra));

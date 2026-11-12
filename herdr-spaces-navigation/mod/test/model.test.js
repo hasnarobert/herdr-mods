@@ -1,7 +1,7 @@
 // Tests for cards/model.js: the first row, the agent's model, effort and context.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseModelStatus, contextLevel, modelRow, statusIds } from "../cards/model.js";
+import { parseModelStatus, contextLevel, modelRow, modelColor, statusIds } from "../cards/model.js";
 
 // What Claude Code gives the status line (~/.local/state/claude-statusline/<session>.json).
 const status = (o = {}) => JSON.stringify({
@@ -37,6 +37,29 @@ test("model row: the model, its effort muted after it, ctx on the right in the l
   assert.deepEqual(row.tag.parts[0], { text: "ctx ", tone: "muted" });
   assert.equal(modelRow({ model: "Fable 5.1", effort: "max", context: 12 }).tag.tone, "green");
   assert.equal(modelRow({ model: "Fable 5.1", effort: "max", context: 91 }).tag.tone, "red");
+});
+
+// The user's colours (mockup A, Fable in fuchsia): one per family, any version, fixed whatever the theme.
+test("modelColor: one colour per model family, whatever the version", () => {
+  assert.equal(modelColor("Fable 5.2"), "#ff5cf0");
+  assert.equal(modelColor("Fable 5.1"), "#ff5cf0");
+  assert.equal(modelColor("Opus 5.5"), "#7aa2f7");
+  assert.equal(modelColor("Sonnet 5.5"), "#2ac3de");
+  assert.equal(modelColor("Haiku 5.5"), "#c0caf5");
+  assert.equal(modelColor("fable 6"), "#ff5cf0", "any case");
+});
+
+test("modelColor: a model of no known family, or none, has no colour (it stays grey)", () => {
+  assert.equal(modelColor("Mythos 1"), null);
+  assert.equal(modelColor("Opusculum 2"), null, "the family is a whole word");
+  assert.equal(modelColor(""), null);
+  assert.equal(modelColor(null), null);
+});
+
+test("model row: tinted with its model's colour; an unknown model isn't", () => {
+  assert.equal(modelRow({ model: "Fable 5.2", effort: "high", context: 3 }).tint, "#ff5cf0");
+  assert.equal(modelRow({ model: "Opus 5.5", effort: "xhigh", context: 56 }).tint, "#7aa2f7");
+  assert.equal(modelRow({ model: "Mythos 1", effort: null, context: null }).tint, null);
 });
 
 test("model row: no effort, no suffix; no context yet, a quiet dash", () => {

@@ -26,6 +26,12 @@ tab keys and branch hints.
   Claude started, about 0.6 s in on 2.1.322, or a `/clear`) makes every Claude card due on the
   spot; a known session's write re-reads only its file, so `/model` and `/effort` show at once.
   The 3 s / 20 s looks stay as the fallback. Claude agents only. Nothing to click.
+  **In the model's colour** (2026-11-12, the user's pick from browser mockups: A, "coloured name",
+  with Fable louder): the sparkle and the model's name take its family's colour, any version;
+  the effort stays dim. Fable `#ff5cf0` (fuchsia), Opus `#7aa2f7` (blue), Sonnet `#2ac3de`
+  (cyan), Haiku `#c0caf5` (pale grey-blue); `MODEL_COLORS`/`modelColor` in `cards/model.js`, the
+  row's `tint` in `cards/view.js`. Fixed, not the theme's, and none green, amber or red (the
+  cards' state colours). A model of no known family stays grey.
 - **Activity: the breathing border.** While the agent works, its border fades 1 → 0.25 → 1 every
   2.2 s (`loop("opacity")`, native). Nothing else moves; "needs you" is still.
 - Colours: border = theme `working` / `blocked` / `done` / `idle`; dashed `unknown` before the
@@ -122,7 +128,7 @@ tab keys and branch hints.
 - `cards/card.js`: cardModel (state, border tone, age, rows), age().
 - `cards/view.js`: drawing (gpui).
 - `cards/data.js`: the refresh loops (exec, caches); `statusWrote` for the model row.
-- `cards/model.js`: parseModelStatus, contextLevel, modelRow, statusIds (a copy of mods/usage-limits').
+- `cards/model.js`: parseModelStatus, contextLevel, modelRow, modelColor, statusIds (a copy of mods/usage-limits').
 - `helpers/git-state.sh`, `helpers/agent-state.sh`.
 - `icons/*.svg`: the row icons (one colour, tinted).
 - `test/*.test.js`: node --test --test-reporter=spec test/*.test.js (from this folder);

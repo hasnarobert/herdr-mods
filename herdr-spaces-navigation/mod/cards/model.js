@@ -46,13 +46,24 @@ export function contextLevel(percent) {
 
 const TONE = { ok: "green", warn: "yellow", hot: "red" };
 
+// One colour per model family, any version (the user's pick: mockup A, Fable in fuchsia). Fixed,
+// not the theme's: none is green, amber or red, which the cards already use for state.
+export const MODEL_COLORS = { fable: "#ff5cf0", opus: "#7aa2f7", sonnet: "#2ac3de", haiku: "#c0caf5" };
+
+/** The colour of a model's family ("Fable 5.2" → fuchsia), or null for one of no known family. */
+export function modelColor(name) {
+  const family = /\b(fable|opus|sonnet|haiku)\b/i.exec(String(name ?? ""))?.[1];
+  return family ? MODEL_COLORS[family.toLowerCase()] : null;
+}
+
 /** The model row: the model, its effort muted after it, and "ctx N%" on the right, the word
- *  "ctx" quiet and the tag in the level's colour (as on the status bar). */
+ *  "ctx" quiet and the tag in the level's colour (as on the status bar). `tint`: the sparkle and
+ *  the model's name in its family's colour (null keeps them grey). */
 export function modelRow(status) {
   if (!status?.model) return null;
   const known = typeof status.context === "number";
   return {
-    kind: "model", icon: "model", iconTone: "muted", prefix: null,
+    kind: "model", icon: "model", iconTone: "muted", prefix: null, tint: modelColor(status.model),
     lead: status.model, suffix: status.effort ? `· ${status.effort}` : null,
     tag: known
       ? { tone: TONE[contextLevel(status.context)], parts: [{ text: "ctx ", tone: "muted" }, { text: `${status.context}%` }] }
