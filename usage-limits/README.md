@@ -12,7 +12,7 @@ line script; `statusLine.refreshInterval` in both profiles' `settings.json`; the
 **Status** — from [nozikov/herdr-usage-limits](https://github.com/nozikov/herdr-usage-limits),
 adapted and restyled 2026-11-07. Captured 2026-11-10 (herdr-app 0.1.13, hc 0.1.18, Claude Code
 2.1.322); the model list kept fresher and new sessions shown at once 2026-11-11; the model in its
-colour 2026-11-12; its 205 tests pass. Not yet installed on a fresh machine from this repo.
+colour (bar and model menu) 2026-11-12; its 207 tests pass. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `prerequisites/` (both Claude profiles, `claude` on the login PATH,
 `python3`), `status-bar/` (shares the row), omarchy-dotfiles' `claude-statusline/` (the
@@ -40,7 +40,8 @@ My decisions, which the code alone doesn't explain:
   80 %. The limits keep their own 70/90. Change both with `statusline-command.sh` if one changes.
 - **The model in the Spaces cards' colour** (2026-11-12): Fable fuchsia, Opus blue, Sonnet cyan,
   Haiku pale grey-blue, any version, so a model looks the same on the bar as on its card; the
-  effort and any other model stay muted. `lib/claude-session.js` holds a copy of
+  model menu's entries too, older ones included. The effort, the descriptions and any other model
+  stay muted, and the menu's names stay dim while nothing can be picked. `lib/claude-session.js` holds a copy of
   `herdr-spaces-navigation/`'s colours (a mod imports only its own files): change both together.
 - **The Linear look**, like the other panels.
 
@@ -73,7 +74,7 @@ My decisions, which the code alone doesn't explain:
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 205 pass, ~20 s
+cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 207 pass, ~20 s
 herdr-app check ~/.config/herdr-app/mods/usage-limits
 . ~/.config/work-profile.env
 jq .statusLine.refreshInterval ~/.claude/settings.json ~/.claude-"$WORK_SLUG"/settings.json   # 10 and 10
@@ -85,7 +86,7 @@ herdr-app status | grep errors                           # errors: []
 By eye (after `layout/`): the bottom-left shows the focused Claude session's model (in its colour,
 as on its Spaces card), effort and ctx, then a Personal and a Work meter; hovering a meter opens the details. A freshly started
 Claude session shows there within about a second. Opening a menu is fine; the model menu lists
-the same models as `/model` in that profile's CLI. Don't pick an entry in a real session to test it; the tests cover typing.
+the same models as `/model` in that profile's CLI, each name in its family's colour. Don't pick an entry in a real session to test it; the tests cover typing.
 
 ## Gotchas
 

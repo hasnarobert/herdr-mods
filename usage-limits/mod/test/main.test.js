@@ -326,6 +326,29 @@ test("while Claude asks you something, nothing can be picked, and the menus say 
   }
 });
 
+// The model menu in the Spaces cards' colours too (the user's ask): each entry's name, older ones too.
+const menuName = (h, row) => h.byId(row).children[0].__data;
+
+test("the model menu: each model's name in its family's colour, older ones too; descriptions stay dim", async () => {
+  const h = session();
+  await h.start();
+  await h.open("ul-model");
+  assert.equal(text(menuName(h, "m-opus")), "Opus 5.5");
+  assert.deepEqual(menuName(h, "m-opus").calls.text_color, ["#7aa2f7"], "Opus: blue");
+  assert.deepEqual(menuName(h, "m-sonnet").calls.text_color, ["#2ac3de"], "Sonnet: cyan");
+  assert.deepEqual(menuName(h, "m-claude-opus-4-6").calls.text_color, ["#7aa2f7"], "an older Opus: blue as well");
+  const desc = h.byId("m-opus").children.map((c) => c.__data).find((n) => n.children.includes("For complex work"));
+  assert.deepEqual(desc.calls.text_color, [THEME.dim], "the description as before");
+});
+
+test("while the model menu can't type, its names stay dim with the rest", async () => {
+  const h = session({ agent: "blocked" });
+  await h.start();
+  await h.open("ul-model");
+  assert.deepEqual(h.byId("m-opus").calls.text_color, [THEME.dim], "the row is dim");
+  assert.equal(menuName(h, "m-opus").calls.text_color, undefined, "and its name doesn't light up");
+});
+
 test("the bar follows the session's status line as it changes", async () => {
   const h = session();
   await h.start();

@@ -21,7 +21,7 @@ import { barModel, cardModel, chooseDensity, panelOnEnter } from "./lib/view.js"
 import { effectivePrefs, isOnBar, isShown, toggleOnBar, toggleProvider, toggleShowBars, toggleShowResetTime, toggleWindow } from "./lib/prefs.js";
 import { parseSession, sessionOnBar, sessionView } from "./lib/session.js";
 import { nextState } from "./lib/state.js";
-import { COMMANDS, TYPIST, blockedReason, controlView, controlWidth, effortLevels, modelMenu, parseModels, parseStatus, statusIds, typistArgs, typistNote, typistResult } from "./lib/claude-session.js";
+import { COMMANDS, TYPIST, blockedReason, controlView, controlWidth, effortLevels, modelColor, modelMenu, parseModels, parseStatus, statusIds, typistArgs, typistNote, typistResult } from "./lib/claude-session.js";
 import { tokens } from "./lib/format.js";
 
 const MOD = "usage-limits";
@@ -559,7 +559,10 @@ export default class UsageLimits extends View {
     const account = PROVIDERS.find((p) => p.id === c.providerId)?.name ?? "Claude";
     const models = (shared(KEY_MODELS) ?? {})[c.providerId]?.models ?? null;
     const { main, older } = modelMenu(models, c.status.modelId);
-    const row = (m) => this.option(`m-${m.value}`, [div().flex_none().child(m.name)], m.current,
+    // Each name in its family's colour, as on the bar and the Spaces cards; dim with the rest while
+    // nothing can be picked.
+    const name = (m) => div().flex_none().when(!why && modelColor(m.name) != null, (el) => el.text_color(modelColor(m.name))).child(m.name);
+    const row = (m) => this.option(`m-${m.value}`, [name(m)], m.current,
       (cx) => (m.current ? this.close(cx) : this.send(COMMANDS.model(m.value), cx, m.name, "switch")), t, { enabled: !why, extra: m.description });
     return this.menuCard("ul-model-menu", 340, t)
       .child(this.menuTitle("ul-model-title", "Model", `${account} account`, t))
