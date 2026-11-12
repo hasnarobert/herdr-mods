@@ -11,8 +11,10 @@ is closed.
 
 **Status** — from [jjangsky/herdr-pr-flow](https://github.com/jjangsky/herdr-pr-flow) 0.5.0
 (MIT), with local changes made in November 2026. Captured 2026-11-10 (herdr-app 0.1.13, gh
-2.103.3); its 31 tests pass. Lists only the current repository since 2026-11-10; Update branch,
-bypass merging and the Merge section since 2026-11-11. Not yet installed on a fresh machine from this repo.
+2.103.3); its 51 tests pass. Lists only the current repository since 2026-11-10; Update branch,
+bypass merging and the Merge section since 2026-11-11; opens at the focused branch's PR, and
+follows tab and space switches, since 2026-11-12. Not yet installed on a fresh machine from this
+repo.
 
 **Depends on** — `gh`, logged in. `linear/` (optional: Linear keys in PR titles open it).
 
@@ -31,6 +33,13 @@ the header of `mod/main.js`):
   finds it (the focused pane, its tab, its space, else the last one) from the git remote, and
   followed every second. The header names it; a folder without a GitHub remote says so. The
   owner/repo chips are gone. **The dot counts only that repository's PRs** too.
+- **Opens at the focused session's PR** (2026-11-12, `here.js` associatedPr, `main.js` noteOpen):
+  opening the panel shows the PR whose head is the branch the focused terminal is on, else the
+  list; Back still goes to the list. While it shows, switching to another tab or space does the
+  same for that one; staying in the tab keeps what I opened, and clicking the panel isn't a
+  switch. A merged or closed PR counts only while the branch's tip is still its head (as the
+  Spaces cards decide), and an agent card's PR row still opens its own PR. Only PRs the panel
+  lists (mine), so a teammate's branch shows the list.
 - **Which PRs are known**: my open PRs everywhere (`mine: true`), my open PRs in every repo an
   agent is in and in the current one, and any PR on an agent's branch. Teammates' PRs are not
   listed.
@@ -74,7 +83,7 @@ comments, Fix CI or Update branch.
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/pr-flow && node --test --test-reporter=spec test/*.test.js   # 31 pass
+cd ~/.config/herdr-app/mods/pr-flow && node --test --test-reporter=spec test/*.test.js   # 51 pass
 herdr-app check ~/.config/herdr-app/mods/pr-flow
 gh auth status
 herdr-app status | grep errors                     # errors: []
@@ -84,8 +93,9 @@ jq '.["pr-flow.attention"]' ~/.config/herdr-app/shared.json   # {"count": …, "
 
 By eye (after `layout/` and `tabs-run/`): the PRs button opens the focused repository's PRs,
 its name in the header; focusing a terminal in another repository switches the list, and one
-outside any repository shows "Not a GitHub repository". A PR opens its steps (CI, review,
-merge); a PR behind its base shows Behind base with an Update branch button, even while a check
+outside any repository shows "Not a GitHub repository". Opening the panel from a terminal on a
+branch with a PR shows that PR; switching tabs while it's open switches to that tab's PR or the
+list. A PR opens its steps (CI, review, merge); a PR behind its base shows Behind base with an Update branch button, even while a check
 runs; a ready PR, or a blocked one I may bypass, has a Merge section after Progress (the bypass
 box above the button when blocked). Don't merge, comment, ask Copilot or press Update branch to
 test it.

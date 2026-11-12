@@ -28,8 +28,12 @@ export const image = (path) => element("image", `image:${path}`);
 export const Scrollbar = { new: () => element("scrollbar") }, TextView = { markdown: () => element("markdown") };
 export const v_virtual_list = () => element("list"), Textarea = { new: () => element("textarea") };
 export const TextareaState = { new: stateful }, Popover = { new: () => element("popover") };
-export const agents = () => [], panes = () => [], spaces = () => [], focused = () => null, layout = () => null;
-export const props = () => ({}), settings = () => ({}), shared = () => null, setShared = () => {}, theme = () => ({});
+export const agents = () => [], panes = () => [], spaces = () => [];
+// A test can stand in for the focused terminal, the layout and shared state through globalThis.__herdr.
+export const focused = () => globalThis.__herdr?.focused ?? null;
+export const layout = () => globalThis.__herdr?.layout ?? null;
+export const shared = (key) => globalThis.__herdr?.shared?.[key] ?? null;
+export const props = () => ({}), settings = () => ({}), setShared = () => {}, theme = () => ({});
 export const nextCommand = () => new Promise(() => {}), notify = () => {}, run = () => {}, window = { active: true };
 export const exec = async () => ({ code: 1, stdout: "", stderr: "not in a test" });
 export const hc = async () => ({ code: 1, stdout: "", stderr: "not in a test" });

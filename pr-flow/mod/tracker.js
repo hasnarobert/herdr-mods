@@ -228,7 +228,8 @@ export function createTracker({ gh, remoteOf, store, settings, now = Date.now })
     for (const entry of Object.values(tracked)) {
       const data = live.get(entry.url);
       const agent = agentFor(entry);
-      const base = { key: entry.url, url: entry.url, repo: entry.repo, number: entry.number, agent };
+      // Local change: the branch it was found on, so the panel can open at a branch's PR before its data loads.
+      const base = { key: entry.url, url: entry.url, repo: entry.repo, number: entry.number, branch: entry.branch, agent };
       if (!data?.pr) {
         out.push({ ...base, loading: true, error: data?.error });
         continue;

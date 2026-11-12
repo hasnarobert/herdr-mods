@@ -13,6 +13,9 @@
 //   (shared "linear.open", read by mods/linear).
 // - The Spaces sidebar's agent cards open a PR's details here (shared "pr-flow.open", see
 //   openRequested).
+// - Opening the panel shows the PR of the branch the focused terminal is on, else the list; Back
+//   still goes to the list. Switching to another tab or space while it shows does the same for
+//   that one (noteOpen, here.js associatedPr; 2026-11-12).
 // - Ctrl+Enter sends a diff comment on Linux (Super+Enter is Omarchy's terminal key).
 // - Under the review step: Copilot's latest review (verdict, open issues by severity), a button
 //   that asks Copilot to review again, and one that sends the PR's Claude session (the agent on
@@ -39,7 +42,7 @@ import { MERGE_METHODS, createGh, parseRemote, runIdFromUrl } from "./gh.js";
 import { createTracker } from "./tracker.js";
 import { translator, relative, effectiveLang } from "./i18n.js";
 import { facts, steps, openThreads, logTail, flowLine, flowRows, jobSteps, issueState, issueLabel } from "./present.js";
-import { focusFolder, inRepo } from "./here.js";
+import { associatedPr, focusFolder, inRepo, parseHead } from "./here.js";
 import { parseDiff, commentTarget, withComments } from "./diff.js";
 import { parseDuration, sanitize } from "./text.js";
 import { LINEAR_TEAMS, linearKey, attention, copilotReview, addressPrompt, failedChecks, withSteps, ciFixPrompt, isBehind, updatePrompt, mergeOptions, mergeChoice } from "./local.js";
@@ -159,6 +162,11 @@ export default class PrFlow extends View {
       const r = await exec("git", ["--no-optional-locks", "remote", "get-url", "origin"], { cwd, on: on ?? undefined });
       return r.code === 0 ? parseRemote(r.stdout) : null;
     };
+    // The focused terminal's tip and branch (local change: the panel opens at that branch's PR).
+    this.headOf = async (cwd, on) => {
+      const r = await exec("git", ["--no-optional-locks", "rev-parse", "HEAD", "--abbrev-ref", "HEAD"], { cwd, on: on ?? undefined });
+      return r.code === 0 ? parseHead(r.stdout) : null;
+    };
     this.tracker = createTracker({
       gh: this.gh,
       settings: {
@@ -176,10 +184,10 @@ export default class PrFlow extends View {
       },
     });
     // Local change: the list and the dot follow the focused terminal's repository (here.js).
-    this.here = { key: null, repo: null, resolving: false };
+    this.here = { key: null, repo: null, head: null, resolving: false };
     this.lastCwd = null;
     this.follow(cx);
-    cx.timer.every(1000, (cx) => this.follow(cx));
+    cx.timer.every(1000, (cx) => this.look(cx));
     // The watcher checks while the panel can't: hidden, or not opened since Herdr started.
     if (this.watcher) {
       this.tick(cx);
@@ -399,6 +407,7 @@ export default class PrFlow extends View {
   }
 
   openPr(url, cx) {
+    this.nav = (this.nav ?? 0) + 1; // you went somewhere: a check started on opening leaves it
     this.url = url;
     this.handle.focus();
     this.syncLog(cx);
@@ -426,6 +435,7 @@ export default class PrFlow extends View {
   }
 
   back(cx) {
+    this.nav = (this.nav ?? 0) + 1;
     this.url = null;
     this.mergeMenu = null; this.mergeConfirm = null;
     this.issueUrl = null;
@@ -553,6 +563,14 @@ export default class PrFlow extends View {
 
   // Which repository the focused terminal is in, checked every second (a local git call only
   // when the folder changes). A new one is shown at once and searched for your PRs.
+  // Every second: whether the panel shows (render sees that too, but Herdr may not draw a hidden
+  // panel, so this is what notices it closing and makes the next opening count), then the
+  // focused terminal's repository.
+  look(cx) {
+    if (!this.watcher) this.noteOpen(panelOpen(layout()), cx);
+    this.follow(cx);
+  }
+
   follow(cx) {
     const where = focusFolder({ focus: focused(), spaceList: spaces(), paneList: panes(), last: this.lastCwd });
     if (where.found) this.lastCwd = where.cwd;
@@ -562,13 +580,51 @@ export default class PrFlow extends View {
     this.followToken = token;
     this.here = { ...this.here, key, resolving: true };
     cx.spawn(async (cx) => {
-      const repo = where.cwd ? await this.remoteOf(where.cwd, where.on).catch(() => null) : null;
+      const [repo, head] = where.cwd ? await Promise.all([this.remoteOf(where.cwd, where.on).catch(() => null),
+        this.watcher ? null : this.headOf(where.cwd, where.on).catch(() => null)]) : [null, null];
       if (this.followToken !== token) return;
       const changed = repo !== this.here.repo;
-      this.here = { key, repo, resolving: false };
+      this.here = { key, repo, head, resolving: false };
       if (changed) { this.selected = 0; this.selectedUrl = null; }
       if (this.checking()) { this.publish(); if (changed && repo) this.tick(cx); }
       if (!this.watcher) cx.notify();
+    });
+  }
+
+  // Local change (the user's ask, 2026-11-12): opening the panel (it was hidden, or another panel
+  // of the stack showed) shows the PR of the branch the focused terminal is on, else the list. At
+  // once from the branch last seen, so the list doesn't flash; then the branch is read again and
+  // decides, unless you went somewhere meanwhile. While the panel shows, what you opened stays
+  // until you switch to another tab or space: then that one's PR, or the list, once its branch is
+  // read (nothing focused, as when the panel is clicked, isn't a switch). An agent card's PR row
+  // asking for its PR (openRequested) wins.
+  noteOpen(open, cx) {
+    const was = this.wasOpen;
+    this.wasOpen = open;
+    if (!open) return;
+    const f = focused();
+    const tab = f?.tab ? `${f.space}|${f.tab}` : null;
+    const moved = Boolean(was && tab && this.seenTab && tab !== this.seenTab);
+    if (tab) this.seenTab = tab;
+    if (was && !moved) return;
+    const want = shared(OPEN_KEY);
+    if (want?.url && want.at !== this.openAt && Date.now() - want.at <= 15000) return;
+    if (!moved) {
+      this.settingsOpen = false; this.issueUrl = null; this.mergeMenu = null; this.mergeConfirm = null;
+      this.url = associatedPr(this.shown(), this.here.head)?.url ?? null;
+    }
+    const nav = this.nav = (this.nav ?? 0) + 1;
+    cx.spawn(async (cx) => {
+      await cx.sleep(0); // out of render
+      const where = focusFolder({ focus: focused(), spaceList: spaces(), paneList: panes(), last: this.lastCwd });
+      if (!where.cwd) return;
+      const [repo, head] = await Promise.all([this.remoteOf(where.cwd, where.on).catch(() => null), this.headOf(where.cwd, where.on).catch(() => null)]);
+      if (this.here.key === `${where.on ?? ""}|${where.cwd}` && repo === this.here.repo) this.here = { ...this.here, head };
+      if (this.nav !== nav || !this.wasOpen) return;
+      this.settingsOpen = false; this.issueUrl = null; this.mergeMenu = null; this.mergeConfirm = null;
+      this.url = associatedPr(inRepo(this.tracker.cards(), repo), head)?.url ?? null;
+      if (this.url) this.syncLog(cx);
+      cx.notify();
     });
   }
 
@@ -1233,6 +1289,7 @@ export default class PrFlow extends View {
 
   render(cx) {
     if (this.watcher) return div(); // a floating block that renders nothing is hidden
+    if (!this.viewer) this.noteOpen(panelOpen(layout()), cx);
     this.useLang();
     const t = theme();
     // Opened: catch up at once instead of on the next timer.

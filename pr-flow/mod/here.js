@@ -23,3 +23,22 @@ export const sameRepo = (a, b) => Boolean(a && b) && String(a).toLowerCase() ===
 
 // The cards of one repository ("owner/name"); none without one (not a GitHub repository).
 export const inRepo = (cards, repo) => (repo ? (cards ?? []).filter((c) => sameRepo(c.repo, repo)) : []);
+
+// Local change (the user's ask, 2026-11-12): opening the panel shows the PR of the branch the
+// focused terminal is on. `git rev-parse HEAD --abbrev-ref HEAD` prints the tip, then the branch
+// ("HEAD" when detached: no branch).
+export function parseHead(stdout) {
+  const [oid, branch] = String(stdout ?? "").trim().split("\n").map((s) => s.trim());
+  return oid ? { oid, branch: branch && branch !== "HEAD" ? branch : null } : null;
+}
+
+// That branch's PR among the cards (newest first): an open one, or one still loading, by its head
+// branch; a merged or closed one only while the branch's tip is still its head (a finished
+// worktree), not on a branch that has moved on since (develop's old release PRs), as the Spaces
+// cards decide. Null shows the list.
+export function associatedPr(cards, head) {
+  if (!head?.branch) return null;
+  const mine = (cards ?? []).filter((c) => (c.pr?.headRefName ?? c.branch) === head.branch);
+  return mine.find((c) => !c.pr || c.pr.state === "OPEN")
+    ?? mine.find((c) => head.oid && c.pr.headRefOid === head.oid) ?? null;
+}

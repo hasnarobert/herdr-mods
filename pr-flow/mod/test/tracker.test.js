@@ -19,3 +19,12 @@ test("the current repository is searched for your open PRs even with no agent in
   await tracker.tick([]);
   assert.deepEqual(asked, ["acme/orchard"], "no current repository: nothing extra asked");
 });
+
+test("a card carries the branch its PR was found on, before its data has loaded too", () => {
+  const url = "https://github.com/acme/orchard/pull/7";
+  const tracker = createTracker({ gh: {}, remoteOf: async () => null, settings: { pollMs: 30_000, mine: false },
+    store: { load: () => ({ [url]: { url, repo: "acme/orchard", number: 7, branch: "orc-7", headSha: "", headSeenAt: 0 } }), save: () => {} } });
+  const [card] = tracker.cards();
+  assert.equal(card.loading, true);
+  assert.equal(card.branch, "orc-7");
+});
