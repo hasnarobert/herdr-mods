@@ -77,15 +77,23 @@ Traps found while building these mods (Herdr app 0.1.12–0.1.13, hc 0.1.18, Nov
 21. **Ctrl+Space reaches Herdr.** Omarchy binds CTRL+SPACE in Hyprland as non-consuming
     (`/usr/share/omarchy/default/hypr/bindings/input-method.lua`), so the prefix passes through
     to Herdr's chords (`keys/`).
+22. **An Omarchy update can replace `keys.json` without a word.** Omarchy ships its own Herdr
+    keymap (`/usr/share/omarchy/default/herdr-app/keys.json`), and `omarchy refresh herdr-app`
+    copies it over yours, leaving only `keys.json.bak.<epoch>` next to it. Migration
+    `1794068501` runs that refresh once, in the first `omarchy update` that carries it. On
+    2026-12-06 (Omarchy 4.6.0) that silently removed the Ctrl+Space chords and the
+    `layout:main-navigation` section, and swapped Alt+digits with Ctrl+digits; Herdr showed no
+    error, because the new file is valid. Only a symlinked `keys.json` is left alone. After an
+    Omarchy update, run `keys/`'s Verify; its Gotchas say how to put the backup back.
 
 ## Terminals and programs
 
-22. **Herdr runs a tab's argv through bash**: `exec "$shell" -lic '…; "$@"; exec "$0" -i'`. A
+23. **Herdr runs a tab's argv through bash**: `exec "$shell" -lic '…; "$@"; exec "$0" -i'`. A
     program that exits normally leaves a shell behind; Ctrl+C skips it (that is why script
     tabs close on Ctrl+C). Starting argv with `exec` makes the tab close when the program
     does (the Vim tab: `["exec", "nvim"]`). This is bash only; the fish wrapper differs.
-23. **Herdr starts programs with my login environment.** `claude` and `gh` must be on that
+24. **Herdr starts programs with my login environment.** `claude` and `gh` must be on that
     PATH (here through mise).
-24. **Idle Claude Code sessions never redraw their status line**, so mods that read it
+25. **Idle Claude Code sessions never redraw their status line**, so mods that read it
     (`usage-limits`, the Spaces cards' model row) need `statusLine.refreshInterval` set in
     both profiles.

@@ -11,7 +11,9 @@
 `layout:main-navigation`).
 
 **Status** — set 2026-11-08 (Alt+arrows) and 2026-11-09 (Ctrl+Space chords). Captured
-2026-11-10 (herdr-app 0.1.13). Not yet applied on a fresh machine.
+2026-11-10 (herdr-app 0.1.13). Restored 2026-12-06 after an Omarchy update replaced the file
+(GOTCHAS 22); the chords still work on herdr-app 0.1.20 and Omarchy 4.6.0. Not yet applied
+on a fresh machine.
 
 **Depends on** — `herdr-spaces-navigation/` (the Alt+arrow commands), `layout/`.
 
@@ -55,6 +57,11 @@ I asked to drop the layout's Ctrl+Shift+PgUp/PgDn and Ctrl+Space Shift+N/P; they
 
 Ask before replacing a key that is already bound to something else in the new install.
 
+On Omarchy the file you merge into may be Omarchy's keymap rather than Herdr's (GOTCHAS 22). Mine
+grew from Herdr's: Alt+1–9 pick a space and Ctrl+1–9 a tab; Omarchy's swaps those and adds
+Alt+Enter / Alt+Shift+Enter (split), Alt+Escape (close pane), Ctrl+Alt+arrows (panes),
+Alt+Shift+Up/Down (agents) and Ctrl+Shift+F (terminal search). Ask which ones I want.
+
 ## Verify
 
 ```bash
@@ -63,7 +70,10 @@ jq '.global | with_entries(select(.key|startswith("ctrl-space")))' $K     # the 
 jq '.["layout:main-navigation"]' $K                                       # the four Alt+arrows
 ls ~/.config/herdr-app/keys.error 2>/dev/null                             # nothing
 herdr-app status | grep errors                                            # errors: []
+cmp -s $K /usr/share/omarchy/default/herdr-app/keys.json && echo REPLACED # nothing (GOTCHAS 22)
 ```
+
+Run this again after every `omarchy update`.
 
 The keys themselves only I can press: ask me to try Ctrl+Space then `c`, and Alt+Up/Down on the
 first and last space (nothing should happen past the ends).
@@ -73,3 +83,13 @@ first and last space (nothing should happen past the ends).
 - Chords are written as space-separated keys (`"ctrl-space c"`).
 - `herdr-spaces-navigation`'s `.next/.prev/.next-tab/.prev-tab` exist only while that mod is
   installed; without it the layout's Alt+arrows do nothing.
+- **Omarchy can overwrite the file** (GOTCHAS 22): the chords and Alt+arrows stop working and
+  Alt/Ctrl+digits swap, with no error anywhere. Omarchy keeps the old file next to it.
+  Put it back:
+  ```bash
+  H=~/.config/herdr-app; OLD=$(ls -t $H/keys.json.bak.* | head -1)
+  diff <(jq -S . "$OLD") <(jq -S . $H/keys.json)    # read it: only Omarchy's changes?
+  B=~/.local/state/herdr-mod-backups/$(date +%F)-keys-restore; mkdir -p "$B"
+  cp -a $H/keys.json "$B/keys.json.omarchy-default" && cp "$OLD" $H/keys.json
+  ```
+  Then run Verify. Herdr reloads the file live.

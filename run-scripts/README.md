@@ -21,7 +21,7 @@ Upstream ran one project's scripts. Changed here: several projects (monorepos, f
 repos) grouped by folder and foldable, each script run in its own project's folder, Open
 package.json per project, and the filter.
 
-A script tab closes when the script is stopped with Ctrl+C (Herdr's bash wrapper, GOTCHAS 22);
+A script tab closes when the script is stopped with Ctrl+C (Herdr's bash wrapper, GOTCHAS 23);
 one that exits by itself leaves its shell.
 
 ## Apply
