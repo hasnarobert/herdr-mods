@@ -12,8 +12,8 @@ block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared s
 (a fork of Herdr's shipped `spaces` 0.1.10, with [herdr-space-folders](https://github.com/jankeesvw/herdr-space-folders)'
 folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09. Captured
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
-is in the model's colour since 2026-11-12; its 96 tests pass. Not yet installed on a fresh
-machine from this repo.
+is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
+(herdr-app 0.1.20); its 102 tests pass. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
 status line hook (the model row); `git/`, `pr-flow/`, `ci-dash/`, `linear/` (the rows open
@@ -54,6 +54,14 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
   the ends. Bound in `keys/`.
 - **No Agents panel**: the cards show every agent and its status, so the layout's sidebar holds
   only this mod.
+- **Every space is a row of its own, in Herdr's order** (2026-12-15). The fork drew a space under
+  another space's row when its first terminal worked in a worktree of that space's repo: a branch
+  icon instead of its letter, the worktree's branch instead of `repo · develop`, and no dragging
+  it (the list put it straight back under its checkout). My agents each work in their own
+  worktree, so that kept happening to spaces that aren't worktrees. Now no space nests; the repo
+  and branch after its name come from its first terminal that isn't in a worktree, else its first
+  terminal; each card still says `· worktree`. Not from the folder a space was made in: Herdr
+  records whatever terminal was focused then, often an unrelated worktree.
 
 ## Apply
 
@@ -72,7 +80,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 96 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 102 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
@@ -81,7 +89,8 @@ herdr-app status | grep errors                                                  
 By eye (after `layout/` and `keys/`): each space lists only its agent tabs, as cards; a
 working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows; a
 freshly started Claude session's card shows its model row within about a second, the model's
-name and sparkle in its colour (Fable fuchsia, Opus blue).
+name and sparkle in its colour (Fable fuchsia, Opus blue); a space whose first agent works in a
+worktree keeps its letter and `repo · branch` of its checkout, and drags like any other.
 Don't click cards in my window to test them; `test/panel.test.js` drives clicks and keys
 through `test/harness/`.
 

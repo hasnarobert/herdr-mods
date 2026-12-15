@@ -3,10 +3,13 @@
 // MIT) and by this fork (tab rows, tab navigation keys, space and folder
 // colors, MIT). See NOTICE.
 //
-// Workspace spaces: stable colored avatars, worktrees under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// Workspace spaces: stable colored avatars, in Herdr's order, grouped by machine when
+// more than one is known. After a space's name, the repo its first terminal not in a
+// worktree is in now (else its first terminal's), only where unusual: branch, ahead/behind.
+// A space whose agents work in worktrees is a row like any other (the user's ask,
+// 2026-12-15): it used to go under its checkout's space, where it couldn't be dragged.
+// Agent state lives in the agents list, not here. Click to switch, right-click for its
+// menu, drag to reorder.
 //
 // Tabs (herdr-spaces-navigation): each space's agent tabs hang under it, as cards. Only
 // agents show (the user's ask, 2026-11-08): terminals, script runs, Vim and other tabs don't,
@@ -28,7 +31,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, closeOverlay, props, exec, hc, theme, shared, setShared, watchFolder, window, layout, pickFolder, home, nextCommand, terminals } from "herdr";
-import { localId, place, collects, folderOf, lastPart, nextStop, nextTab, programsByTab, tabName } from "./logic.js";
+import { localId, place, placesOf, repoPlace, collects, folderOf, lastPart, nextStop, nextTab, programsByTab, tabName } from "./logic.js";
 import { CardData, statusDir } from "./cards/data.js";
 import { cardModel, cardTargets } from "./cards/card.js";
 import { agentCard } from "./cards/view.js";
@@ -98,8 +101,12 @@ function find(node, id) {
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
-const rowHeight = ({ tree }) => (tree ? 28 : 30);
-const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
+// A space's place for git, as this.git keys it: its machine and repoPlace(), each folder's
+// worktree-ness as git last said it (check); a folder git hasn't answered for is unknown.
+const where = (s, ps, git) => {
+  const at = (p) => JSON.stringify([s.machine ?? null, p]);
+  return at(repoPlace(s, ps, (p) => (at(p) in git ? Boolean(git[at(p)]?.linked) : undefined)));
+};
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
@@ -162,8 +169,8 @@ export default class Spaces extends View {
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its where() at the last look
     this.watching = new Set(); // local repos' git folders
-    // Spaces made while this runs wait (at most a moment) for their git, so a
-    // worktree appears under its repo instead of jumping there.
+    // Spaces made while this runs wait (at most a moment) for their git, so they
+    // appear with their repo and branch.
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
@@ -240,9 +247,14 @@ export default class Spaces extends View {
   due(now, sp, ps) {
     // Moved there: what it knew of that place may be old.
     const at = {};
-    for (const s of sp) at[s.id] = where(s, ps);
+    for (const s of sp) at[s.id] = where(s, ps, this.git);
     const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
     const due = new Set([...keys].filter((k) => !(k in this.git)));
+    // Each other folder a space works in, once: whether it's a worktree picks the place (where).
+    for (const s of sp) for (const p of placesOf(s, ps)) {
+      const k = JSON.stringify([s.machine ?? null, p]);
+      if (!(k in this.git)) due.add(k);
+    }
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
     this.at = at;
     const spaceOf = {};
@@ -450,7 +462,7 @@ export default class Spaces extends View {
   }
 
   // A machine's folders, each with its spaces and the machines it takes in,
-  // then the spaces in none. A worktree goes where its checkout's space goes.
+  // then the spaces in none.
   // Every space goes in `seen` in this order, folded away (`hidden`) or not, for the keys
   // that step from space to space.
   foldered(rows, machine, t, collapsed, { guests = [], nested = false, hidden = false, seen = [] } = {}) {
@@ -460,11 +472,7 @@ export default class Spaces extends View {
       seen.push({ id: r.w.id, shown: !away });
       return away ? [] : collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.tabRows(r, programs, t)];
     };
-    let parent = null;
-    const placed = rows.map((r) => {
-      if (!r.tree) parent = folderOf(r.w, f, ps);
-      return { ...r, folder: parent, nested };
-    });
+    const placed = rows.map((r) => ({ ...r, folder: folderOf(r.w, f, ps), nested }));
     return [
       ...list.flatMap((f, n) => {
         const inside = placed.filter((r) => r.folder === f.id);
@@ -599,25 +607,12 @@ export default class Spaces extends View {
         .child(button("folder-save", "Save", true, () => this.saveFolder())));
   }
 
-  // Spaces in order, each worktree space moved under its main checkout's.
+  // Spaces in Herdr's order (a drag moves them there), each with its git.
   ordered() {
     const sp = spaces(), ps = panes();
-    const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
+    const ready = (w) => this.shown.has(w.id) || where(w, ps, this.git) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
-    const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null })).filter((r) => this.shown.has(r.w.id));
-    const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
-    const nested = (r) => r.g?.linked && mains.has(r.g.repo);
-    const out = [];
-    const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
-    for (const r of list) {
-      if (nested(r)) continue;
-      out.push({ ...r, tree: null });
-      if (!r.g || r.g.linked || placed.has(r.g.repo)) continue;
-      placed.add(r.g.repo);
-      const kids = list.filter((k) => nested(k) && k.g.repo === r.g.repo);
-      kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "└─" : "├─" }));
-    }
-    return out;
+    return sp.map((w, i) => ({ w, i, g: this.git[where(w, ps, this.git)] ?? null })).filter((r) => this.shown.has(r.w.id));
   }
 
   // Whether a machine's spaces are still coming in.
@@ -688,11 +683,11 @@ export default class Spaces extends View {
   // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one.
-  gitTail(g, tree, name, t) {
+  gitTail(g, name, t) {
     const raw = g.branch ?? "detached";
     const same = (a) => a.toLowerCase() === name.toLowerCase();
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
+    const repo = same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_1()
@@ -806,7 +801,7 @@ export default class Spaces extends View {
     if (elsewhere) cx.timer.after(350, show); else show();
   }
 
-  row({ w, i, g, tree, folder, nested }, t) {
+  row({ w, i, g, folder, nested }, t) {
     const on = w.active;
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
@@ -817,7 +812,7 @@ export default class Spaces extends View {
       .id(`space-${w.id}`)
       .pl(folder || nested ? 26 : 8)
       .pr(8)
-      .h(rowHeight({ tree }))
+      .h(30)
       .flex_none()
       .justify_center()
       .rounded(8)
@@ -849,10 +844,9 @@ export default class Spaces extends View {
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?")))
+          .child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?"))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .child(g ? this.gitTail(g, w.name, t) : div().flex_1())
           // Folds this space's tabs; pressing it starts no drag.
           .when(this.listedTabs(w).length > 0, (el) => el.child(div().id(`space-tabs-${w.id}`).flex_none().p(3).rounded(4).text_color(t.dim)
             .hover((s) => s.bg(t.hover).text_color(t.foreground))

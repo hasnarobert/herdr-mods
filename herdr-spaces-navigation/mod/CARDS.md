@@ -2,8 +2,9 @@
 
 The user's design, chosen from mockups (brainstorm companion, session 4f9948a7): in the Spaces
 panel, each **agent tab row** becomes a card. Everything else in this mod stays as it is: folders
-and their rules and colours, machines, worktrees under their checkout, tab rows, rename, menus, drag,
-tab keys and branch hints.
+and their rules and colours, machines, tab rows, rename, menus, drag, tab keys and branch hints.
+(Worktree spaces drawn under their checkout's space went on 2026-12-15: every space is a row of its
+own in Herdr's order, its git from its first terminal not in a worktree; `test/spaces.test.js`.)
 
 ## Decisions (the user's)
 
@@ -133,7 +134,8 @@ tab keys and branch hints.
 - `icons/*.svg`: the row icons (one colour, tinted).
 - `test/*.test.js`: node --test --test-reporter=spec test/*.test.js (from this folder);
   `test/panel.test.js` drives main.js through `test/harness` (stand-ins for Herdr's modules);
-  `test/data.test.js` drives `CardData`'s model row timing against a small stand-in world.
+  `test/data.test.js` drives `CardData`'s model row timing against a small stand-in world;
+  `test/spaces.test.js` checks space rows with agents in worktrees (order, letter, git, drag).
 
 ## Progress
 

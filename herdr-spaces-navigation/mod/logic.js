@@ -12,6 +12,26 @@ export function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
+// Every folder a space's terminals work in, each once, in the order place() looks.
+export function placesOf(s, ps) {
+  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+  return [...new Set(ps.filter((p) => tabs.has(p.tab) && p.cwd).map((p) => p.cwd))];
+}
+
+// Where a space's repo and branch are read (the user's ask, 2026-12-15): its first terminal's
+// folder that isn't a worktree, else its first terminal's. An agent working in a worktree
+// doesn't make the space one. `linked(path)`: true for a worktree, false or null for not,
+// undefined while unknown; an unknown one keeps the first, so the pick doesn't jump about.
+export function repoPlace(s, ps, linked) {
+  const all = placesOf(s, ps);
+  for (const p of all) {
+    const l = linked(p);
+    if (l === undefined) break;
+    if (!l) return p;
+  }
+  return all[0] || s.folder;
+}
+
 // A rule of "Collect spaces from" takes a folder and everything in it. "~" is
 // any home, "*" any one folder name, and a rule starting with neither "/" nor
 // "~" is a folder name at any depth ("wbso-ai").
