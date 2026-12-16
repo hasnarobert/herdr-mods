@@ -21,8 +21,10 @@ Herdr whose sidebar showed each project as a card with its agents inside.
   tile and no `repo · branch`**: the user's agents each work in their own worktree, so one branch
   per space says nothing ("useless for me and I want it gone"). The space menu still gets the git
   it reads for its worktree items. Folded, the heading shows one mark per agent instead of the
-  cards: a spinner while it works, a dot in the blocked or done colour, a ring when idle. Clicks,
-  right-click, drag and the drop line (in the gap above or below the card) are the row's, as before.
+  cards, every one the same 9 px circle (`mark`): breathing in the working colour while it works
+  (as the card's state bar does, no spinner), filled in the blocked or done colour, a ring when
+  idle. A folded Work or Personal heading shows the same mark for the most urgent state inside. Clicks, right-click, drag and the drop line (in the gap above or below
+  the card) are the row's, as before.
 - **Work and Personal are headings, not cards** (`folderHead`, "headings on a line", the second of
   two styles shown): no folder tile ("the folder is useless here, but the name is useful"); the
   chevron first, the name (12.5 px, semibold), a 1 px line in the theme's border colour running to

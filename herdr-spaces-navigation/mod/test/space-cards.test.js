@@ -14,10 +14,10 @@ const pane = (n, tabId, status = "idle") => ({ pane: `p${n}`, terminal: `t${n}`,
 function setup() {
   const spacesList = [
     space("s1", "Alerts", [tab("a1", { active: true })], { active: true }),
-    space("s2", "Shop", [tab("b1", { active: true, status: "working" }), tab("b2", { status: "done" })]),
-    space("s3", "Notes", [tab("c1")]),
+    space("s2", "Shop", [tab("b1", { active: true, status: "working" }), tab("b2", { status: "done" }), tab("b3")], { status: "working" }),
+    space("s3", "Notes", [tab("c1", { status: "done" })], { status: "done" }),
   ];
-  const panesList = [pane(1, "a1"), pane(2, "b1", "working"), pane(3, "b2", "done"), pane(4, "c1")];
+  const panesList = [pane(1, "a1"), pane(2, "b1", "working"), pane(3, "b2", "done"), pane(4, "c1", "done"), pane(5, "b3")];
   const sharedState = {
     "space-folders": { "": { list: [{ id: "f1", name: "Work", folded: false }, { id: "f2", name: "Personal", folded: false }], of: { s1: "f1", s2: "f1", s3: "f2" }, at: 1 } },
     "space.colors": { s1: "ansi5", s2: "#e5534b", s3: "ansi2" },
@@ -72,8 +72,15 @@ test("a folded space shows one mark per agent instead of its cards", async () =>
   h.render();
   const card = h.byId("space-card-s2");
   assert.ok(!ids(card).includes("card-b1") && !ids(card).includes("card-b2"), "its cards are folded away");
-  assert.ok(srcs(h.byId("space-s2")).includes("mods/workspace-chrome/spinner.svg"), "the working agent: a spinner");
-  assert.ok(all(h.byId("space-s2")).some((x) => x.calls.bg?.[0] === THEME.done && x.calls.size?.[0] === 7), "the finished one: a dot in the done colour");
+  assert.ok(!srcs(h.byId("space-s2")).includes("mods/workspace-chrome/spinner.svg"), "no spinning wheel");
+  const working = all(h.byId("space-s2")).find((x) => x.calls.bg?.[0] === THEME.working);
+  assert.ok(working, "the working agent: a dot in the working colour");
+  const marks = all(h.byId("space-s2")).filter((x) => [THEME.working, THEME.done].includes(x.calls.bg?.[0]) || x.calls.border_color?.[0] === THEME.idle);
+  assert.equal(marks.length, 3, "working, done and idle: one mark each");
+  for (const m of marks) assert.deepEqual(m.calls.size, [9], "every mark the same 9 px circle");
+  assert.deepEqual(working.calls.loop, ["opacity", { from: 1, to: 0.25, period: 2200 }], "breathing, as the card's state bar does");
+  assert.ok(all(h.byId("space-s2")).some((x) => x.calls.bg?.[0] === THEME.done), "the finished one: a dot in the done colour");
+  assert.ok(all(h.byId("space-s2")).some((x) => x.calls.border_color?.[0] === THEME.idle && !x.calls.bg), "the idle one: a ring");
   assert.ok(srcs(h.byId("space-s2")).includes("mods/workspace-chrome/chevron-right.svg"));
 });
 
@@ -100,4 +107,23 @@ test("a heading still folds its spaces away, its chevron turned", async () => {
   assert.ok(!h.ids().includes("space-card-s1") && !h.ids().includes("space-card-s2"), "Work's spaces are folded away");
   assert.ok(h.ids().includes("space-card-s3"), "Personal's stay");
   assert.equal(kids(h.byId("folder-f1"))[0].src, "mods/workspace-chrome/chevron-right.svg");
+  const work = h.byId("folder-f1");
+  assert.ok(!srcs(work).includes("mods/workspace-chrome/spinner.svg"), "folded, Shop's working agent shows no spinning wheel");
+  const dot = all(work).find((x) => x.calls.bg?.[0] === THEME.working);
+  assert.ok(dot, "but a dot in the working colour");
+  assert.deepEqual(dot.calls.size, [9], "the same size as a space's marks");
+  assert.deepEqual(dot.calls.loop, ["opacity", { from: 1, to: 0.25, period: 2200 }], "breathing");
+});
+
+test("a folded heading whose space is done shows a 9 px dot in the done colour, not a text glyph", async () => {
+  const h = setup();
+  await h.start();
+  h.render();
+  h.click("folder-f2");
+  h.render();
+  const personal = h.byId("folder-f2");
+  assert.ok(!textOf(personal).includes("●"), "no text glyph");
+  const dot = all(personal).find((x) => x.calls.bg?.[0] === THEME.done);
+  assert.ok(dot, "a dot in the done colour");
+  assert.deepEqual(dot.calls.size, [9]);
 });

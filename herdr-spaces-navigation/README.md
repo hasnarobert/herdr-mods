@@ -15,7 +15,7 @@ folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09.
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
 is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
 (herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); spaces as
-cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 116 tests pass. Not
+cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 117 tests pass. Not
 yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
@@ -35,7 +35,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
   space you're in outlined), 12 px apart. Its heading is its name in its colour (right-click →
   colour, as before) and its agent count, no letter tile and **no repo · branch**: my agents
   each work in their own worktree, so one branch per space says nothing. Folded, a space shows
-  one mark per agent (spinner, dot, ring). **Work and Personal are headings, not cards**, with
+  one mark per agent, all the same 9 px circle (breathing while it works, filled, a ring). **Work and Personal are headings, not cards**, with
   no folder tile: the chevron, the name, a thin line to the `+` and the count; 14 px above
   each after the first. They still fold. **Agents' cards have more room** (C, "fewer lines,
   more air"): a 4 px state bar set inside the left edge, the title, the model line, then git,
@@ -104,7 +104,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 116 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 117 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []

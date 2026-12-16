@@ -129,6 +129,16 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// An agent's or a folded heading's status mark, the same 9 px circle for every state: breathing in
+// the working colour while it works (as the agent card's state bar does), filled in the blocked or
+// done colour, a ring when idle or not yet known.
+function mark(status, t) {
+  const dot = div().size(9).rounded(5).flex_none();
+  if (status === "working") return dot.bg(t.working).loop("opacity", { from: 1, to: 0.25, period: 2200 });
+  if (status === "blocked" || status === "done") return dot.bg(t[status]);
+  return dot.border_1().border_color(status === "idle" ? t.idle : t.unknown);
+}
+
 const NEW_FOLDER = "New folder";
 
 export default class Spaces extends View {
@@ -536,8 +546,7 @@ export default class Spaces extends View {
       .child(div().flex_none().max_w(180).truncate().text_size(12.5).font_semibold().child(f.name))
       .child(div().flex_1().h(1).ml(6).mr(4).bg(t.border))
       // Folded, it still says when something in it is running or needs you.
-      .when(f.folded && status === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
-      .when(f.folded && Boolean(status) && status !== "working", (el) => el.child(div().flex_none().text_color(tone(t, status)).child(glyph(status))))
+      .when(f.folded && Boolean(status), (el) => el.child(mark(status, t)))
       .child(div().id(`folder-add-${f.id}`).flex_none().px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => { cx.stop_propagation(); newSpaceIn(machine, f.id); }).child("+"))
       .child(div().flex_none().text_size(11.5).text_color(t.dim).child(String(inside.length)));
@@ -863,14 +872,11 @@ export default class Spaces extends View {
         .child(svg(`mods/workspace-chrome/chevron-${tabsFolded ? "right" : "down"}.svg`).size(11))));
   }
 
-  // A folded space's agents, one mark each: a spinner while it works, a dot when it needs you or
-  // has finished, a ring when idle.
+  // A folded space's agents, one mark each (see `mark`).
   marks(listed, t) {
     return h_flex().flex_none().gap(5).items_center().children(listed.map((c) => {
       const status = this.targetsByTab.get(c.id)?.pane?.status ?? c.status;
-      if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(10).flex_none().text_color(t.working).spin(900);
-      if (status === "blocked" || status === "done") return div().size(7).rounded(4).flex_none().bg(t[status]);
-      return div().size(7).rounded(4).flex_none().border_1().border_color(status === "idle" ? t.idle : t.unknown);
+      return mark(status, t);
     }));
   }
 
