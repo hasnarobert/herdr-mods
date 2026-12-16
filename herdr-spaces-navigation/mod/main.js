@@ -30,7 +30,7 @@
 // machine's name or the folder one of its spaces works in.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, closeOverlay, props, exec, hc, theme, shared, setShared, watchFolder, window, layout, pickFolder, home, nextCommand, terminals } from "herdr";
 import { localId, place, placesOf, repoPlace, collects, folderOf, lastPart, nextStop, nextTab, programsByTab, tabName } from "./logic.js";
 import { CardData, statusDir, codexDir } from "./cards/data.js";
@@ -186,6 +186,10 @@ export default class Spaces extends View {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    // The list's scroll position, kept here rather than under the scroll area's place in the tree,
+    // which moves when a folder or a space folds: then the list would start again at the top.
+    // Nothing scrolls it but you (no bringing the active space into view, as Herdr's spaces does).
+    this.scroll = ScrollHandle.new();
     this.machines = [];
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     // Spaces whose tabs are folded away.
@@ -917,7 +921,7 @@ export default class Spaces extends View {
         .child(h_flex().gap(2)
           .when(!collapsed, el => el.child(button("folder-new", "folder-plus", () => this.newFolder(null))))
           .child(button("space-new", "plus", () => run("space.new")))))
-      .child(v_flex().flex_1().min_h(0).px(8).pb(14).overflow_y_scrollbar().mode("always")
+      .child(v_flex().id("spaces-list").flex_1().min_h(0).px(8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // Released anywhere but on a space or a folder: out of its folder.
         .on_mouse_up("left", (_e, cx) => {
           if (this.pressed !== null) this.drop(this.pressed, null);

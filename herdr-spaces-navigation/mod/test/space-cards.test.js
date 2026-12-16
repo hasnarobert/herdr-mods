@@ -147,3 +147,22 @@ test("Work and Personal's menu has no colours: New space here, Edit folder…, D
   assert.deepEqual(kids(menu).map((x) => x.id), ["folder-space", "folder-edit", "folder-delete"]);
   assert.match(textOf(menu), /New space here\s*Edit folder…\s*Delete folder/);
 });
+
+test("folding leaves the list where you scrolled it: one scroll handle for the view's life, under a fixed id", async () => {
+  const h = setup();
+  await h.start();
+  h.render();
+  const list = h.byId("spaces-list");
+  assert.ok(list, "the scroll area is named, so its identity doesn't hang on its place in the tree");
+  assert.ok(list.calls.overflow_y_scrollbar, "and it still scrolls with a bar");
+  const handle = list.calls.track_scroll?.[0];
+  assert.ok(handle, "its position lives in a handle the view keeps");
+  h.click("folder-f1");
+  h.render();
+  h.click("folder-f1");
+  h.render();
+  h.click("space-tabs-s3");
+  h.render();
+  assert.equal(h.byId("spaces-list").calls.track_scroll?.[0], handle, "the same handle after folding, so the same position");
+  assert.equal(handle.jumps, 0, "nothing scrolls the list but you");
+});

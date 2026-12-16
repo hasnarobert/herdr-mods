@@ -15,7 +15,7 @@ folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09.
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
 is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
 (herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); spaces as
-cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 118 tests pass. Not
+cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 119 tests pass. Not
 yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
@@ -84,6 +84,11 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
   card still says `· worktree`. (Until C2 the repo and branch after a space's name came from its
   first terminal that isn't in a worktree, else its first terminal, never from the folder the
   space was made in; C2 dropped them. The space menu still reads that git, for its worktree items.)
+- **The list stays where I scrolled it** (2026-12-16). Folding a folder or a space threw it back
+  to the top: the scroll area had no id, so its position was filed under its place in the tree,
+  which folding moves (see GOTCHAS.md). It is `spaces-list` now, with one `ScrollHandle` for the
+  view's life. Nothing scrolls it for me: Herdr's own Spaces brings the active space into view,
+  and this one doesn't, so the view never jumps.
 
 ## Apply
 
@@ -102,7 +107,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 118 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 119 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
