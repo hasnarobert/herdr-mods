@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HERE } from "./_util.js";
 import { CODEX_TYPIST, codexBlockedReason, codexEffortFor, codexPids, codexTypistArgs, parseCodexModels, parseCodexStatus } from "../lib/codex-session.js";
-import { modelColor, modelMenu, effortLevels, typistNote } from "../lib/claude-session.js";
+import { controlView, modelColor, modelLabel, modelMenu, effortLevels, typistNote } from "../lib/claude-session.js";
 
 const fixture = (name) => readFileSync(join(HERE, "fixtures", name), "utf8");
 const STATUS = JSON.parse(fixture("codex-status.json"));
@@ -101,4 +101,19 @@ test("modelColor: GPT models by tier as on the Spaces cards, smartest fuchsia, a
   assert.deepEqual(["GPT-6.3-Astra", "GPT-6.2-Sol", "GPT-6.1 Terra", "GPT-5.6-Luna", "GPT-Reserve", "Codex Auto Review"].map(modelColor),
     ["#ff5cf0", "#7aa2f7", "#2ac3de", "#c0caf5", null, null]);
   assert.equal(modelColor("Fable 5.2"), "#ff5cf0", "Claude's stay");
+});
+
+test("modelLabel: a GPT model as its family then its version (Sol 6.2), any other name as it is", () => {
+  for (const [name, label] of [
+    ["GPT-6.2-Sol", "Sol 6.2"], ["GPT-6.3-Astra", "Astra 6.3"], ["GPT-6.1 Terra", "Terra 6.1"],
+    ["GPT-5.6-Luna", "Luna 5.6"], ["GPT-6-Astra", "Astra 6"],
+    ["GPT-Reserve", "GPT-Reserve"], ["Codex Auto Review", "Codex Auto Review"], ["Opus 5.5", "Opus 5.5"],
+  ]) assert.equal(modelLabel(name), label, name);
+  assert.equal(modelLabel(null), null);
+});
+
+test("controlView: the bar shows the short name, coloured by its family", () => {
+  const v = controlView({ model: "GPT-6.2-Sol", modelId: "gpt-6.2-sol", effort: "xhigh", context: 71 });
+  assert.equal(v.model, "Sol 6.2");
+  assert.equal(v.modelColor, "#7aa2f7");
 });

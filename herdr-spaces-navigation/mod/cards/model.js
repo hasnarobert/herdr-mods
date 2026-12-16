@@ -63,6 +63,15 @@ export function modelColor(name) {
   return family ? MODEL_COLORS[family.toLowerCase()] : null;
 }
 
+/** A model's name as drawn: GPT ones as their family then version ("GPT-6.2-Sol" → "Sol 6.2", the
+ *  user's ask), like Claude's "Opus 5.5"; any other name as it is. Only for drawing: Codex's picker
+ *  lists the real names, so that is what a switch sends. */
+export function modelLabel(name) {
+  if (name == null) return null;
+  const m = /^GPT[- ](\d+(?:\.\d+)*)[- ](\S.*)$/.exec(String(name));
+  return m ? `${m[2]} ${m[1]}` : String(name);
+}
+
 /**
  * A Codex session's { model, effort | null, context | null } from what Codex gave its status line,
  * kept by the user's Codex status line per Codex process (~/.local/state/codex-statusline/<pid>.json:
@@ -89,7 +98,7 @@ export function modelRow(status) {
   const known = typeof status.context === "number";
   return {
     kind: "model", icon: "model", iconTone: "muted", prefix: null, tint: modelColor(status.model),
-    lead: status.model, suffix: status.effort ? `· ${status.effort}` : null,
+    lead: modelLabel(status.model), suffix: status.effort ? `· ${status.effort}` : null,
     tag: known
       ? { tone: TONE[contextLevel(status.context)], parts: [{ text: "ctx ", tone: "muted" }, { text: `${status.context}%` }] }
       : { tone: "muted", parts: [{ text: "ctx —" }] },

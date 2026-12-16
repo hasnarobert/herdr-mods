@@ -14,7 +14,7 @@ block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared s
 folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09. Captured
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
 is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
-(herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); its 109 tests
+(herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); its 110 tests
 pass. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
@@ -49,7 +49,8 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
   `usage-limits/` Apply 5), following each write as Claude's does; the other rows as for any
   agent. No Todos or Subagents rows: Codex keeps nothing the card could read for them. The colour
   says how smart (and costly) a model is, whoever makes it, so GPT tiers take the same four:
-  Astra fuchsia, Sol blue, Terra cyan, Luna pale grey-blue.
+  Astra fuchsia, Sol blue, Terra cyan, Luna pale grey-blue. GPT names are drawn family first,
+  like Claude's: `GPT-6.2-Sol` as `Sol 6.2`.
 - **Clicks**: Git row → Git panel; PR row → PRs panel at that PR (shared `pr-flow.open`); CI row
   → CI panel filtered to the branch (`ci-dash.open`); Linear row → Linear panel at the issue
   (`linear.open`).
@@ -88,7 +89,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 109 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 110 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
@@ -98,7 +99,7 @@ By eye (after `layout/` and `keys/`): each space lists only its agent tabs, as c
 working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows; a
 freshly started Claude session's card shows its model row within about a second, the model's
 name and sparkle in its colour (Fable fuchsia, Opus blue); a Codex session's card shows its model
-row (GPT-6.2-Sol blue) once its footer has been drawn; a space whose first agent works in a
+row (`Sol 6.2` in blue) once its footer has been drawn; a space whose first agent works in a
 worktree keeps its letter and `repo · branch` of its checkout, and drags like any other.
 Don't click cards in my window to test them; `test/panel.test.js` drives clicks and keys
 through `test/harness/`.

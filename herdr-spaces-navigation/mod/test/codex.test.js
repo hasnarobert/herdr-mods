@@ -8,7 +8,7 @@ import { register } from "node:module";
 
 register(new URL("./harness/loader.js", import.meta.url));
 const { CardData } = await import("../cards/data.js");
-const { parseCodexStatus, modelColor, modelRow } = await import("../cards/model.js");
+const { parseCodexStatus, modelColor, modelLabel, modelRow } = await import("../cards/model.js");
 const { isCodex, isClaude } = await import("../cards/card.js");
 
 const HOME = "/home/someone";
@@ -41,7 +41,7 @@ test("parseCodexStatus: the model, its effort and the context without decimals",
 
 test("the model row reads the same for Codex: model in its tier's colour, effort, ctx", () => {
   const row = modelRow({ model: "GPT-6.2-Sol", effort: "xhigh", context: 23 });
-  assert.equal(row.lead, "GPT-6.2-Sol");
+  assert.equal(row.lead, "Sol 6.2", "the family, then the version");
   assert.equal(row.tint, "#7aa2f7");
   assert.equal(row.suffix, "· xhigh");
   assert.deepEqual(row.tag.parts.map((p) => p.text), ["ctx ", "23%"]);
@@ -103,4 +103,13 @@ test("the sidebar watches the Codex status-line folder too, so Codex cards' mode
   await h.start();
   await h.drain();
   assert.ok((h.state.watched ?? []).includes("/home/someone/.local/state/codex-statusline"));
+});
+
+test("modelLabel: a GPT model as its family then its version (Sol 6.2), any other name as it is", () => {
+  for (const [name, label] of [
+    ["GPT-6.2-Sol", "Sol 6.2"], ["GPT-6.3-Astra", "Astra 6.3"], ["GPT-6.1 Terra", "Terra 6.1"],
+    ["GPT-5.6-Luna", "Luna 5.6"], ["GPT-6-Astra", "Astra 6"],
+    ["GPT-Reserve", "GPT-Reserve"], ["Codex Auto Review", "Codex Auto Review"], ["Opus 5.5", "Opus 5.5"],
+  ]) assert.equal(modelLabel(name), label, name);
+  assert.equal(modelLabel(null), null);
 });

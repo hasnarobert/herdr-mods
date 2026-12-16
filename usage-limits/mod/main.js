@@ -26,7 +26,7 @@ import { barModel, cardModel, chooseDensity, panelOnEnter } from "./lib/view.js"
 import { effectivePrefs, isOnBar, isShown, toggleOnBar, toggleProvider, toggleShowBars, toggleShowResetTime, toggleWindow } from "./lib/prefs.js";
 import { parseSession, sessionOnBar, sessionView } from "./lib/session.js";
 import { nextState } from "./lib/state.js";
-import { COMMANDS, TYPIST, blockedReason, controlView, controlWidth, effortLevels, modelColor, modelMenu, parseModels, parseStatus, statusIds, typistArgs, typistNote, typistResult } from "./lib/claude-session.js";
+import { COMMANDS, TYPIST, blockedReason, controlView, controlWidth, effortLevels, modelColor, modelLabel, modelMenu, parseModels, parseStatus, statusIds, typistArgs, typistNote, typistResult } from "./lib/claude-session.js";
 import { CODEX_TYPIST, codexBlockedReason, codexEffortFor, codexPids, codexTypistArgs, parseCodexModels, parseCodexStatus } from "./lib/codex-session.js";
 import { tokens } from "./lib/format.js";
 
@@ -638,7 +638,7 @@ export default class UsageLimits extends View {
     const { main, older } = modelMenu(models, c.status.modelId);
     // Each name in its family's colour, as on the bar and the Spaces cards; dim with the rest while
     // nothing can be picked.
-    const name = (m) => div().flex_none().when(!why && modelColor(m.name) != null, (el) => el.text_color(modelColor(m.name))).child(m.name);
+    const name = (m) => div().flex_none().when(!why && modelColor(m.name) != null, (el) => el.text_color(modelColor(m.name))).child(modelLabel(m.name));
     const row = (m) => this.option(`m-${m.value}`, [name(m)], m.current,
       (cx) => (m.current ? this.close(cx) : codex ? this.sendCodex(cx, "switch", m.name, codexEffortFor(models, m.name, c.status.effort))
         : this.send(COMMANDS.model(m.value), cx, m.name, "switch")), t, { enabled: !why, extra: m.description });
@@ -655,7 +655,7 @@ export default class UsageLimits extends View {
     const c = this.control, why = this.why("switch"), codex = this.codex();
     const models = (shared(KEY_MODELS) ?? {})[c.providerId]?.models ?? null;
     return this.menuCard("ul-effort-menu", 240, t)
-      .child(this.menuTitle("ul-effort-title", "Effort", c.status.model, t))
+      .child(this.menuTitle("ul-effort-title", "Effort", modelLabel(c.status.model), t))
       .child(this.menuSection("ul-effort-levels", t)
         .children(effortLevels(models, c.status.modelId, c.status.effort).map((e) => this.option(`e-${e.level}`, [e.level], e.current,
           (cx) => (e.current ? this.close(cx) : codex ? this.sendCodex(cx, "switch", c.status.model, e.level)

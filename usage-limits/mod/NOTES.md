@@ -125,7 +125,10 @@ ctx, each a menu (`lib/codex-session.js`, `helpers/codex-type.py`). The model we
 colour, by the user's rule that the colour says how capable (and costly) a model is, whoever makes
 it: Astra fuchsia (as Fable), Sol blue (as Opus), Terra cyan (as Sonnet), Luna pale grey-blue (as
 Haiku), from Codex's own descriptions of them ("most capable", "go-to", "efficient", "fast and
-affordable"). Anything else (GPT-Reserve, Codex Auto Review) stays muted.
+affordable"). Anything else (GPT-Reserve, Codex Auto Review) stays muted. GPT names are drawn
+family first, as Claude's are (`modelLabel`: `GPT-6.2-Sol` is `Sol 6.2`, `GPT-6.1 Terra` is
+`Terra 6.1`), on the bar, in the menus and their titles, the user's ask; anything else as it is.
+Only the drawing: Codex's picker lists the real names, so the typist is given those.
 
 **Where the numbers come from.** Codex (0.175) has no status-line command. It has a status-line
 *provider*: an MCP server it asks every second for the footer, sending the session's state

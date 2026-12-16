@@ -683,7 +683,7 @@ const codexRuns = (h) => h.state.execs.filter((e) => e.program === "python3" && 
 test("a Codex session's model, effort and context sit on the bar like a Claude session's, the model in its tier's colour", async () => {
   const h = codex();
   await h.start();
-  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol high ctx 4%");
+  assert.equal(text(h.byId("ul-control")), "Sol 6.2 high ctx 4%");
   assert.deepEqual(h.byId("ul-model-face").calls.text_color, ["#7aa2f7"], "Sol: blue, the second tier");
   assert.match(h.byId("ul-session-icon").calls.tooltip[0], /^The Codex session in the focused terminal$/);
 });
@@ -705,7 +705,8 @@ test("the Codex model menu: its models, older ones apart, the one in use checked
   await h.open("ul-model");
   const menu = text(h.byId("ul-model-menu"));
   assert.match(menu, /^Model Codex /);
-  assert.match(menu, /GPT-6\.3-Astra.*GPT-6\.2-Sol.*GPT-6\.1 Terra.*GPT-6-Luna.*Older.*GPT-6\.2-Astra.*GPT-5\.6-Luna/);
+  assert.match(menu, /Astra 6\.3.*Sol 6\.2.*Terra 6\.1.*Luna 6\b.*Older.*Astra 6\.2.*Luna 5\.6/);
+  assert.doesNotMatch(menu, /GPT/, "the short names; the typist gets the real one");
   assert.ok(walk(h.byId("m-gpt-6.2-sol")).some((n) => n.src?.endsWith("/check.svg")), "Sol is in use");
   assert.deepEqual(menuName(h, "m-gpt-6.3-astra").calls.text_color, ["#ff5cf0"], "Astra: fuchsia, the smartest");
   await h.click("m-gpt-6.3-astra");
@@ -725,7 +726,7 @@ test("the Codex effort menu: the model's levels, Max and Ultra too; picking one 
   const h = codex();
   await h.start();
   await h.open("ul-effort");
-  assert.match(text(h.byId("ul-effort-menu")).replace(/\s+/g, " "), /^Effort GPT-6\.2-Sol low medium high xhigh max ultra /);
+  assert.match(text(h.byId("ul-effort-menu")).replace(/\s+/g, " "), /^Effort Sol 6\.2 low medium high xhigh max ultra /);
   assert.ok(walk(h.byId("e-high")).some((n) => n.src?.endsWith("/check.svg")));
   await h.click("e-ultra");
   assert.deepEqual(codexRuns(h).map((a) => [arg(a, "--kind"), arg(a, "--model"), arg(a, "--effort")]), [["switch", "GPT-6.2-Sol", "ultra"]]);
@@ -778,11 +779,11 @@ test("the bar follows the Codex status file as Codex rewrites it", async () => {
   await h.start();
   h.state.files[CODEX_STATUS(5151)] = codexStatus({ model: "GPT-6.3-Astra", id: "gpt-6.3-astra", effort: "xhigh", pct: 12 });
   await h.changed([CODEX_STATUS(5151)]);
-  assert.equal(text(h.byId("ul-control")), "GPT-6.3-Astra xhigh ctx 12%");
+  assert.equal(text(h.byId("ul-control")), "Astra 6.3 xhigh ctx 12%");
   const looked = looks(h);
   h.state.files[CODEX_STATUS(5151)] = codexStatus({ effort: "low", pct: 13 });
   await h.changed([CODEX_STATUS(5151)]);
-  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol low ctx 13%");
+  assert.equal(text(h.byId("ul-control")), "Sol 6.2 low ctx 13%");
   assert.equal(looks(h), looked, "a known Codex's write costs no look at the terminal");
 });
 
@@ -795,7 +796,7 @@ test("a Codex started in the focused terminal shows at its first status write", 
   h.state.hcGet = { t9: { status: { app: "codex" }, foreground: { pid: 5151 }, cwd: "/home/me/acme/orchard" } };
   h.state.files[CODEX_STATUS(5151)] = codexStatus();
   await h.changed([CODEX_STATUS(5151)]);
-  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol high ctx 4%");
+  assert.equal(text(h.byId("ul-control")), "Sol 6.2 high ctx 4%");
 });
 
 test("another Codex's status writes don't touch the bar", async () => {
@@ -804,6 +805,6 @@ test("another Codex's status writes don't touch the bar", async () => {
   h.state.files[CODEX_STATUS(7777)] = codexStatus({ effort: "low" });
   const looked = looks(h);
   await h.changed([CODEX_STATUS(7777)]);
-  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol high ctx 4%");
+  assert.equal(text(h.byId("ul-control")), "Sol 6.2 high ctx 4%");
   assert.ok(looks(h) <= looked + 1, "at most one look, for a Codex it hasn't seen");
 });

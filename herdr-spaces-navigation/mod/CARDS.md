@@ -112,6 +112,7 @@ own in Herdr's order, its git from its first terminal not in a worktree; `test/s
   at once when that file is written (`watchFolder` on the folder, `codexWrote`), else as Claude's.
   No tasks or subagents: Codex keeps none the card could read. GPT tiers coloured as Claude's
   families by how capable they are: Astra as Fable, Sol as Opus, Terra as Sonnet, Luna as Haiku.
+  Their names drawn family first (`modelLabel`: `GPT-6.2-Sol` is `Sol 6.2`).
 - Remote machines: git through `exec(..., { on })`; no todos or subagents (their files are remote).
 
 ## Panels (hooks added to the user's copies)
@@ -136,7 +137,7 @@ own in Herdr's order, its git from its first terminal not in a worktree; `test/s
 - `cards/view.js`: drawing (gpui).
 - `cards/data.js`: the refresh loops (exec, caches); `statusWrote` for the model row; Codex's
   `fetchCodex` and `codexWrote`.
-- `cards/model.js`: parseModelStatus, parseCodexStatus, contextLevel, modelRow, modelColor, statusIds (a copy of mods/usage-limits').
+- `cards/model.js`: parseModelStatus, parseCodexStatus, contextLevel, modelRow, modelColor, modelLabel, statusIds (a copy of mods/usage-limits').
 - `helpers/git-state.sh`, `helpers/agent-state.sh`.
 - `icons/*.svg`: the row icons (one colour, tinted).
 - `test/*.test.js`: node --test --test-reporter=spec test/*.test.js (from this folder);

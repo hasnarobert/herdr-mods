@@ -13,7 +13,7 @@ status-line provider; the layout's `status-row`.
 adapted and restyled 2026-11-07. Captured 2026-11-10 (herdr-app 0.1.13, hc 0.1.18, Claude Code
 2.1.322); the model list kept fresher and new sessions shown at once 2026-11-11; the model in its
 colour (bar and model menu) 2026-11-12; Codex (its session and its tokens) 2026-12-16, on
-codex-cli 0.175.0 and herdr-app 0.1.20; its 274 tests pass. Not yet installed on a fresh machine from this repo.
+codex-cli 0.175.0 and herdr-app 0.1.20; GPT names drawn short (Sol 6.2) the same day; its 276 tests pass. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `prerequisites/` (both Claude profiles, `claude` on the login PATH,
 `python3`), omarchy-dotfiles' `claude-statusline/` (the status line script this hooks into). For
@@ -34,6 +34,9 @@ My decisions, which the code alone doesn't explain:
   reports windows, they show as bars like Claude's.
 - **Codex changes go through its own `/model` picker, for this session only**: its `s` key, never
   Enter on an effort (that saves Codex's default in `~/.codex/config.toml`).
+- **GPT names short, family first**: `GPT-6.2-Sol` is drawn `Sol 6.2`, like `Opus 5.5`, on the bar,
+  in its menus and on the Spaces cards (and in my Codex footer, Apply 5). Only drawn: the picker
+  is given the real name.
 - **No "This computer · main" on the right** (2026-12-16): I never used it, and Codex's tokens
   needed the room. The `status-bar` mod that drew it is gone.
 - **The session control acts immediately and changes only that session.** It types `/model`,
@@ -122,10 +125,20 @@ My decisions, which the code alone doesn't explain:
    (`json`, `os` and `time` imported.) Codex sessions started before the change show nothing until
    restarted. Codex's tokens need nothing set up: the mod reads `~/.codex/sessions/` itself.
 
+   Optional, mine: the footer shows the model as Herdr does (`Sol 6.2`). With `import re`, add this
+   and wrap the name the footer draws, `short_model(model.get("display_name"))`:
+   ```python
+   def short_model(name):
+       """GPT models as their family then version ("GPT-6.2-Sol" -> "Sol 6.2"), as Herdr shows them."""
+       match = re.match(r"^GPT[- ](\d+(?:\.\d+)*)[- ](\S.*)$", name or "")
+       return f"{match.group(2)} {match.group(1)}" if match else name
+   ```
+   Like the save step, it takes effect in Codex sessions started after the change.
+
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 274 pass, ~16 s
+cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 276 pass, ~16 s
 herdr-app check ~/.config/herdr-app/mods/usage-limits
 . ~/.config/work-profile.env
 jq .statusLine.refreshInterval ~/.claude/settings.json ~/.claude-"$WORK_SLUG"/settings.json   # 10 and 10
