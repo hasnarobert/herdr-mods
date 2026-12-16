@@ -29,9 +29,15 @@
 // - a Vim button, between Review and Git (nvim.js): a new tab running nvim in the focused terminal's or
 //   agent's folder (while a panel holds the keyboard, the terminal last focused in that tab);
 //   quitting nvim closes the tab.
-// Otherwise the bar is exactly the shipped one.
+// - browser-like tabs, as Herdr 0.1.20's `sheet-tabs` draws them (its `main` layout): the active
+//   tab takes the panes' color (theme background) and joins the pane below on two small feet
+//   (foot-left.svg, foot-right.svg: copies of sheet-tabs'); the others are plain text. "+" sits
+//   right after the last tab, the run control after it, and the panel buttons at the right end.
+//   No line under the bar. It needs the layout's pane to start right under the bar (no gap) and
+//   no visible pane border; the first tab starts where the pane's rounded corner ends.
+// Otherwise the bar is the shipped one.
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, Scrollbar } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, terminals } from "herdr";
 import { findProjects, control } from "./run-scripts.js";
 import { nextState, NOTES_KEY } from "./tab-names.js";
@@ -76,6 +82,11 @@ function where() {
   return { cwd: pane?.cwd ?? f?.cwd ?? space?.folder ?? null, on };
 }
 const runKey = () => { const { cwd, on } = where(); return JSON.stringify([cwd, on]); };
+
+// Tabs stand on the bar's bottom edge, the pane's top: 34 of the bar's 42 px.
+const TAB_HEIGHT = 34;
+// main-navigation's pane starts 8 px in from the bar's left edge, with a 10 px corner radius.
+const PANE_CORNER_END = 18;
 
 export default class Tabs extends View {
   init(_props, cx) {
@@ -161,12 +172,17 @@ export default class Tabs extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
+    // A foot fills the corner between the active tab's side and the pane's top edge.
+    const foot = side => svg(`mods/tabs-run/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(t.background);
     const item = (c, i) => {
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
       const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
-      return h_flex().id(`tab-${c.id}`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
-        .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover))
+      const ink = c.active ? t.foreground : t.muted;
+      const tab = h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).px(13).gap(7).rounded_t(9).items_center().flex_none().text_size(12.8)
+        .text_color(ink)
+        // The active tab never changes color, so it stays one piece with the pane.
+        .when(c.active, el => el.bg(t.background).font_medium())
+        .when(!c.active, el => el.hover(s => s.bg(t.hover)))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
@@ -174,17 +190,24 @@ export default class Tabs extends View {
           else run("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
-        .child(div().max_w(190).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
+          .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
+        .child(div().min_w(0).max_w(190).truncate().child(c.zoomed ? `${name} Z` : name))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+      // The active tab's slot has room for its feet on either side.
+      return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()
+        .when(c.active, el => el.px(9).child(tab).child(foot("left").left(0)).child(foot("right").right(0)))
+        .when(!c.active, el => el.child(tab));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
+    // The first active tab's left foot lands on the pane's straight top edge, past its corner.
+    const left = Math.max(PANE_CORNER_END, lightsPadding);
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = [...new Set([...(shared("workspace.panels") ?? ["files", "changes"]), "git", "linear", "revive", "ci", "prs"])];
     this.syncPanel(space, panel, body, enabled);
@@ -203,35 +226,45 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).when(Boolean(label), el => el.child(label));
     };
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+    // Tabs on the bar's bottom edge, then "+" right after the last one (the row shrinks and
+    // scrolls before "+" is pushed out), the run control, empty bar (it drags the window), and the
+    // panel buttons at the right end, centred on the tabs.
+    const strip = () => h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(3);
+    return h_flex().size_full().min_w(0).pl(left).pr(10).bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item)))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
-      // Right of "+", as tall and as round as the bar's buttons; a press on it never drags the window.
-      .when(Boolean(this.project), el => el.child(control(t, 6, this.project, { height: 26, stop }).mx(4)))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/filetree/folder-tree.svg").tooltip("Files: git status, search, previews and what Claude reads and writes")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Review", "mods/annotator/review.svg").tooltip("Review: comment on your local changes and send them to the agent")))
-      .child(h_flex().id("open-nvim").h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12).bg(t.chrome).text_color(t.muted)
-        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).on_click(openNvim)
-        .child(svg("mods/tabs-run/vim.svg").size(14)).child("Vim").tooltip("nvim in a new tab, in the focused terminal's folder"))
-      .when(enabled.includes("git"), el => el.child(panelButton("git", "Git", "mods/git/icons/git.svg").tooltip("Git: commit, branches, push and pull, merge, rebase, cherry-pick, worktrees")))
-      .when(enabled.includes("prs"), el => {
-        const need = shared("pr-flow.attention"), count = need?.count ?? 0;
-        return el.child(panelButton("prs", "PRs", "mods/tabs-run/github.svg")
-          .when(count > 0, b => b.child(div().size(6).flex_none().rounded(3).bg(need.failed ? t.ansi1 : t.ansi3)))
-          .tooltip(count > 0 ? `Pull requests: ${count} need${count === 1 ? "s" : ""} you · ${(need.items ?? []).join(" · ")}` : "Pull requests: yours and your agents', from CI to after the merge"));
-      })
-      .when(enabled.includes("ci"), el => el.child(panelButton("ci", "CI", "mods/ci-dash/ci.svg").tooltip("CI runs: GitHub Actions for the focused repository")))
-      .when(enabled.includes("linear"), el => el.child(panelButton("linear", "Linear", "mods/linear/linear.svg")))
-      .when(enabled.includes("revive"), el => {
-        const { count, failed } = reviveNeeds();
-        return el.child(panelButton("revive", null, "mods/revive/revive.svg")
-          .when(count > 0, b => b.child(div().size(6).flex_none().rounded(3).bg(failed ? t.ansi1 : t.ansi3)))
-          .tooltip(count > 0 ? `Revive: ${count} Claude Code session${count === 1 ? " needs" : "s need"} you` : "Revive: Claude Code sessions, brought back after a restart"));
-      })
-      .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-run/win-min.svg").size(16) : "−", () => run("window.minimize")))
-        .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-run/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
-        .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-run/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+      .child(div().relative().flex_initial().min_w(0).h_full()
+        .child(h_flex().id("tab-scroll").h_full().items_end().overflow_x_scroll().children(shown.map(item)))
+        // Over the 8 px above the tabs, so it never covers where a tab meets the pane.
+        .when(shown.length > 0, el => el.child(Scrollbar.horizontal("tab-scroll").viewport_from_layout().absolute().top(0).left(0).right(0).h(7))))
+      .child(strip().ml(4)
+        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+        // Right of "+", as tall and as round as the bar's buttons; a press on it never drags the window.
+        .when(Boolean(this.project), el => el.child(control(t, 6, this.project, { height: 26, stop }).mx(4))))
+      .child(div().flex_1())
+      .child(strip()
+        .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/filetree/folder-tree.svg").tooltip("Files: git status, search, previews and what Claude reads and writes")))
+        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Review", "mods/annotator/review.svg").tooltip("Review: comment on your local changes and send them to the agent")))
+        .child(h_flex().id("open-nvim").h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12).bg(t.chrome).text_color(t.muted)
+          .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).on_click(openNvim)
+          .child(svg("mods/tabs-run/vim.svg").size(14)).child("Vim").tooltip("nvim in a new tab, in the focused terminal's folder"))
+        .when(enabled.includes("git"), el => el.child(panelButton("git", "Git", "mods/git/icons/git.svg").tooltip("Git: commit, branches, push and pull, merge, rebase, cherry-pick, worktrees")))
+        .when(enabled.includes("prs"), el => {
+          const need = shared("pr-flow.attention"), count = need?.count ?? 0;
+          return el.child(panelButton("prs", "PRs", "mods/tabs-run/github.svg")
+            .when(count > 0, b => b.child(div().size(6).flex_none().rounded(3).bg(need.failed ? t.ansi1 : t.ansi3)))
+            .tooltip(count > 0 ? `Pull requests: ${count} need${count === 1 ? "s" : ""} you · ${(need.items ?? []).join(" · ")}` : "Pull requests: yours and your agents', from CI to after the merge"));
+        })
+        .when(enabled.includes("ci"), el => el.child(panelButton("ci", "CI", "mods/ci-dash/ci.svg").tooltip("CI runs: GitHub Actions for the focused repository")))
+        .when(enabled.includes("linear"), el => el.child(panelButton("linear", "Linear", "mods/linear/linear.svg")))
+        .when(enabled.includes("revive"), el => {
+          const { count, failed } = reviveNeeds();
+          return el.child(panelButton("revive", null, "mods/revive/revive.svg")
+            .when(count > 0, b => b.child(div().size(6).flex_none().rounded(3).bg(failed ? t.ansi1 : t.ansi3)))
+            .tooltip(count > 0 ? `Revive: ${count} Claude Code session${count === 1 ? " needs" : "s need"} you` : "Revive: Claude Code sessions, brought back after a restart"));
+        })
+        .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-run/win-min.svg").size(16) : "−", () => run("window.minimize")))
+          .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-run/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
+          .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-run/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close")))));
   }
 }

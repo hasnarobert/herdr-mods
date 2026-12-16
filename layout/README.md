@@ -7,8 +7,9 @@ CI, PRs), and a status row with the usage limits.
 **Applies to** — `~/.config/herdr-app/layouts/main-navigation.json`; the active layout.
 
 **Status** — a clone of Herdr's shipped `main` 0.1.12, made 2026-11-04 and changed as the mods
-arrived, last on 2026-11-09 (the Agents panel removed). Captured 2026-11-10 (herdr-app 0.1.13).
-Not yet installed on a fresh machine from this repo.
+arrived: 2026-11-09 the Agents panel removed; 2026-12-16 the pane joined to the tab bar like a
+browser tab (herdr-app 0.1.20, seen on screen). Not yet installed on a fresh machine from this
+repo.
 
 **Depends on** — every mod in this repo except `file-icons/`, `run-scripts/` and
 `omarchy-theme/` (which the layout doesn't name), plus Herdr's own `workspace-chrome`.
@@ -25,7 +26,9 @@ Herdr:
 |---|---|---|
 | `sidebar-lists` | `spaces` (`spaces`) and `agents` (`agents`) | only `spaces`, showing `herdr-spaces-navigation` |
 | `tabs` | `tabs` | `tabs-run` |
-| `main` (pane frame) | header mod `pane` | header mod `pane-header` |
+| `main` (pane frame) | header mod `pane`; border `border`, focus line `accent` | header mod `pane-header`; border in the `background` color (invisible), focus line `accent` only on a split's focused pane (`"focus_lone": false`), so a tab with one pane has no blue frame |
+| root `background` | `canvas` | `chrome`: the bar, the sidebar and the margins around the pane are one color, so only the pane and the active tab stand out |
+| `work-body` | padding 8 | padding `[0, 8]`: the pane starts right under the tab bar, so `tabs-run`'s active tab joins it; a `work-bottom` row (8 px, empty) keeps the gap above the status row, and a `panel-top` row (8 px, empty; `panel` not resizable) keeps the right panel's gap under the bar |
 | `panel-body` stack | `files` (`files`), `changes` (`changes`) | `files` → `filetree`, `changes` → `annotator`, plus `git` (`git`), `linear` (`linear`), `revive` (`revive`), `ci` (`ci-dash`), `prs` (`pr-flow`, props `{"mine": true}`), in that order |
 | status | block `status` (`workspace-status`, 28 px) | row `status-row` (28 px, not resizable): `usage-limits` (`usage-limits`, weight 1, min 130) alone; until 2026-12-16 also `status` (`status-bar`, 260 px), removed for Codex's usage |
 | `work` floating | none | `pr-watch`: `pr-flow` with `{"screen": "watch", "mine": true}`, edge bottom, align end (draws nothing; keeps PR Flow's watcher running) |

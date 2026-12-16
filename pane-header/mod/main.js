@@ -4,10 +4,12 @@
 // the terminal's title, the folder, and the agent's status; buttons split, zoom and close
 // this pane. Props from the app: { pane, terminal }. Click: focus the pane.
 //
-// A clone of Herdr's shipped `pane` header (0.1.13), with one change: a full review tab
-// (mods/annotator) is titled "Review" with its checkout's folder, instead of the mod's
-// internal name "annotator". A mod pane has no folder of its own; the review registers its
-// checkout under shared "annotator.fullTabs", keyed by tab.
+// A clone of Herdr's shipped `pane` header (0.1.13), with two changes:
+// - a full review tab (mods/annotator) is titled "Review" with its checkout's folder, instead
+//   of the mod's internal name "annotator". A mod pane has no folder of its own; the review
+//   registers its checkout under shared "annotator.fullTabs", keyed by tab.
+// - no line between the header and the terminal: the header and the pane are one surface, as
+//   in Herdr 0.1.20's `sheet-pane` (and under tabs-run's active tab, which joins the pane).
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -62,8 +64,6 @@ export default class Pane extends View {
       .gap(8)
       .items_center()
       .bg(t.background)
-      .border_b(1)
-      .border_color(t.border)
       .text_size(12)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))

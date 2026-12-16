@@ -96,7 +96,7 @@
                   "background": "background",
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "background"
                   },
                   "focus": {
                     "width": 1,
@@ -104,7 +104,8 @@
                   },
                   "radius": 10,
                   "gap": 8,
-                  "lone": true
+                  "lone": true,
+                  "focus_lone": false
                 }
               }
             },
@@ -112,6 +113,14 @@
               "id": "panel",
               "type": "column",
               "children": [
+                {
+                  "id": "panel-top",
+                  "type": "row",
+                  "size": {
+                    "px": 8
+                  },
+                  "children": []
+                },
                 {
                   "id": "panel-body",
                   "type": "stack",
@@ -177,11 +186,24 @@
               },
               "min": 280,
               "max": 900,
-              "hidden": true
+              "hidden": true,
+              "resizable": false
             }
           ],
-          "padding": 8,
+          "padding": [
+            0,
+            8
+          ],
           "gap": 8
+        },
+        {
+          "id": "work-bottom",
+          "type": "row",
+          "size": {
+            "px": 8
+          },
+          "resizable": false,
+          "children": []
         },
         {
           "id": "status-row",
@@ -222,7 +244,7 @@
       ]
     }
   ],
-  "background": "canvas",
+  "background": "chrome",
   "terminal_padding": [
     14,
     12

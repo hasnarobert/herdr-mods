@@ -50,7 +50,7 @@ short version:
 | 2 | [`app-settings/`](app-settings/) | `settings.json` and the `claude-<work>` program in `programs.json` |
 | 3 | [`omarchy-theme/`](omarchy-theme/) | Herdr's theme follows the current Omarchy theme |
 | 4 | [`usage-limits/`](usage-limits/) | Status bar: both Claude accounts' limits, Codex's tokens, and the focused Claude or Codex session's model, effort and context as menus |
-| 5 | [`pane-header/`](pane-header/) | Pane headers (the full review tab is titled "Review") |
+| 5 | [`pane-header/`](pane-header/) | Pane headers, with no line under them (the full review tab is titled "Review") |
 | 6 | [`file-icons/`](file-icons/) | Material file icons; `filetree` loads its icons from here |
 | 7 | [`filetree/`](filetree/) | **Files** panel: git status, search, previews, Claude's activity in the tree |
 | 8 | [`annotator/`](annotator/) | **Review** panel: comment on local changes and send them to the agent |
@@ -60,7 +60,7 @@ short version:
 | 12 | [`linear/`](linear/) | **Linear** panel: issues, status changes, plays |
 | 13 | [`revive/`](revive/) | **Revive** panel: resume Claude Code and Codex sessions lost to a restart |
 | 14 | [`run-scripts/`](run-scripts/) | The package.json script runner the tab bar opens |
-| 15 | [`tabs-run/`](tabs-run/) | Tab bar: panel buttons, script runner, automatic tab names, Vim tab |
+| 15 | [`tabs-run/`](tabs-run/) | Tab bar: browser-like tabs joined to the pane, panel buttons, script runner, automatic tab names, Vim tab |
 | 16 | [`herdr-spaces-navigation/`](herdr-spaces-navigation/) | Spaces sidebar: folders, and each Claude or Codex agent as a card (git, PR, CI, Linear, todos, subagents) |
 | 17 | [`layout/`](layout/) | `main-navigation`, the layout that places all of the above |
 | 18 | [`keys/`](keys/) | Ctrl+Space chords, Alt+arrows between spaces and tabs |
