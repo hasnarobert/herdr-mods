@@ -84,3 +84,12 @@ test("CI row: none when there are no checks, or only skipped ones count as passe
   assert.equal(ciRow([]), null);
   assert.equal(view(ciRow([c("a", "skipped")])).tag, "Passed");
 });
+
+// The card's CI chip (design C2, 2026-12-16) says it in a few words, in the row's colour.
+test("CI chip: how many passed, how far the run is, how many failed", () => {
+  assert.equal(ciRow([c("a", "passed"), c("b", "passed"), c("x", "skipped")]).chip, "2 passed");
+  assert.equal(ciRow([c("a", "passed"), c("b", "running"), c("c", "queued")]).chip, "1 of 3");
+  assert.equal(ciRow([c("a", "failed"), c("b", "failed"), c("c", "passed")]).chip, "2 failed");
+  assert.equal(ciRow([c("a", "queued"), c("b", "queued")]).chip, "queued");
+  assert.equal(ciRow([c("a", "cancelled"), c("b", "passed")]).chip, "cancelled");
+});

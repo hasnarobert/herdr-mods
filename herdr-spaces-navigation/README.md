@@ -1,10 +1,10 @@
 # herdr-spaces-navigation
 
-**Goal** — The Spaces sidebar: spaces in folders, and under each space its agent tabs (Claude or
-Codex) as cards.
-A card shows the agent's state (a left bar in the state colour, breathing while it works) and
-one row each for its model, git, PR, CI, Linear issue, todos and subagents. Each row opens its
-panel. Alt+arrows move between spaces and tabs.
+**Goal** — The Spaces sidebar: spaces in folders, each space a card holding its agent tabs
+(Claude or Codex) as cards.
+An agent's card shows its state (a bar in the state colour, breathing while it works), its
+title, its model, then its git, PR, CI and Linear issue as chips, and its todos and subagents.
+Each chip opens its panel. Alt+arrows move between spaces and tabs.
 
 **Applies to** — `~/.config/herdr-app/mods/herdr-spaces-navigation/`; the layout's `spaces`
 block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared state, below).
@@ -14,8 +14,9 @@ block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared s
 folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09. Captured
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
 is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
-(herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); its 110 tests
-pass. Not yet installed on a fresh machine from this repo.
+(herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); spaces as
+cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 116 tests pass. Not
+yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
 status line hook and, for Codex, its status-line provider step (the model row; usage-limits Apply
@@ -29,12 +30,24 @@ I want each agent's git, PR, CI and issue state at a glance, and to jump to the 
 from it. No gallery mod did this. I chose the design from mockups, and these are my decisions
 (`mod/CARDS.md` has all of them, with the data sources, refresh rates, files and tests):
 
+- **Spaces as cards: design C2** (2026-12-16, chosen from browser mockups, after a colleague's
+  Herdr showed its projects as cards). Every space is a card (rounded 10, a quiet border; the
+  space you're in outlined), 12 px apart. Its heading is its name in its colour (right-click →
+  colour, as before) and its agent count, no letter tile and **no repo · branch**: my agents
+  each work in their own worktree, so one branch per space says nothing. Folded, a space shows
+  one mark per agent (spinner, dot, ring). **Work and Personal are headings, not cards**, with
+  no folder tile: the chevron, the name, a thin line to the `+` and the count; 14 px above
+  each after the first. They still fold. **Agents' cards have more room** (C, "fewer lines,
+  more air"): a 4 px state bar set inside the left edge, the title, the model line, then git,
+  PR, CI and Linear as chips that wrap (a PR's or issue's title on hover).
+
 - **Only agent tabs show.** Terminals, script runs and Vim tabs are hidden; a space with no agent
   is its row alone, without a fold chevron.
-- **The card**: a 5 px left bar in the agent's state colour, rounded where it meets the card's
-  edge and straight inside; it breathes (opacity 1 → 0.25, 2.2 s) while the agent works, and
-  nothing else moves. Rows: Model (always first: model, effort, `ctx N%` in the status line's
-  colours), Git, PR, CI, Linear, Todos (hover shows the whole list), Subagents (click unfolds).
+- **The card's contents** (2026-11-08; drawn as C2 since 2026-12-16): the state colour breathes
+  (opacity 1 → 0.25, 2.2 s) while the agent works, and nothing else moves. Model (always first:
+  model, effort, `ctx N%` in the status line's colours), Git, PR, CI, Linear, Todos (hover
+  shows the whole list), Subagents (click unfolds). Until C2 the state was a 5 px bar along the
+  card's left edge, and every fact was a row.
 - **The model row follows the status line as it writes** (2026-11-11): a new session's model
   shows about 0.6 s after Claude starts, and a `/model` or `/effort` change at once, not at the
   next 20 s look.
@@ -67,10 +80,10 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
   another space's row when its first terminal worked in a worktree of that space's repo: a branch
   icon instead of its letter, the worktree's branch instead of `repo · develop`, and no dragging
   it (the list put it straight back under its checkout). My agents each work in their own
-  worktree, so that kept happening to spaces that aren't worktrees. Now no space nests; the repo
-  and branch after its name come from its first terminal that isn't in a worktree, else its first
-  terminal; each card still says `· worktree`. Not from the folder a space was made in: Herdr
-  records whatever terminal was focused then, often an unrelated worktree.
+  worktree, so that kept happening to spaces that aren't worktrees. Now no space nests; each
+  card still says `· worktree`. (Until C2 the repo and branch after a space's name came from its
+  first terminal that isn't in a worktree, else its first terminal, never from the folder the
+  space was made in; C2 dropped them. The space menu still reads that git, for its worktree items.)
 
 ## Apply
 
@@ -83,24 +96,28 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
    - **Work**, colour `ansi3`
    - **Personal**, colour `ansi2`
 
+   Since C2 a folder is a heading with no tile, so its colour shows nowhere (2026-12-16).
+
    They live in shared state (`space-folders` in `shared.json`), not in a file this repo keeps.
 
 ## Verify
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 110 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 116 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
 ```
 
-By eye (after `layout/` and `keys/`): each space lists only its agent tabs, as cards; a
-working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows; a
+By eye (after `layout/` and `keys/`): each space is a card, its name in its colour, with no
+letter tile or branch, and lists only its agent tabs, as cards; Work and Personal are headings
+with a thin line, no folder tile; a working agent's bar breathes; a card in a repository with a
+PR shows git, PR and CI chips; a
 freshly started Claude session's card shows its model row within about a second, the model's
 name and sparkle in its colour (Fable fuchsia, Opus blue); a Codex session's card shows its model
 row (`Sol 6.2` in blue) once its footer has been drawn; a space whose first agent works in a
-worktree keeps its letter and `repo · branch` of its checkout, and drags like any other.
+worktree is a card in its own place, and drags like any other.
 Don't click cards in my window to test them; `test/panel.test.js` drives clicks and keys
 through `test/harness/`.
 

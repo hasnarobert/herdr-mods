@@ -61,7 +61,7 @@ short version:
 | 13 | [`revive/`](revive/) | **Revive** panel: resume Claude Code and Codex sessions lost to a restart |
 | 14 | [`run-scripts/`](run-scripts/) | The package.json script runner the tab bar opens |
 | 15 | [`tabs-run/`](tabs-run/) | Tab bar: browser-like tabs joined to the pane, panel buttons, script runner, automatic tab names, Vim tab |
-| 16 | [`herdr-spaces-navigation/`](herdr-spaces-navigation/) | Spaces sidebar: folders, and each Claude or Codex agent as a card (git, PR, CI, Linear, todos, subagents) |
+| 16 | [`herdr-spaces-navigation/`](herdr-spaces-navigation/) | Spaces sidebar: Work/Personal headings, each space a card holding a card per Claude or Codex agent (git, PR, CI, Linear, todos, subagents) |
 | 17 | [`layout/`](layout/) | `main-navigation`, the layout that places all of the above |
 | 18 | [`keys/`](keys/) | Ctrl+Space chords, Alt+arrows between spaces and tabs |
 

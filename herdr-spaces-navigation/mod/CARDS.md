@@ -6,6 +6,42 @@ and their rules and colours, machines, tab rows, rename, menus, drag, tab keys a
 (Worktree spaces drawn under their checkout's space went on 2026-12-15: every space is a row of its
 own in Herdr's order, its git from its first terminal not in a worktree; `test/spaces.test.js`.)
 
+## Design C2: spaces as cards (2026-12-16)
+
+The user's pick from browser mockups (brainstorm companion, session 4f9948a7, three proposals A, B
+and C at real size next to a shot of the sidebar; then C changed twice). Prompted by a colleague's
+Herdr whose sidebar showed each project as a card with its agents inside.
+
+- **Every space is a card** (`spaceCard` in main.js): rounded 10, background
+  `mix(chrome, hover, 0.42)`, a 1 px border `mix(chrome, border, 0.75)` (a little brighter under
+  the pointer), and the space you're in outlined (`mix(raised, foreground, 0.1)`). **12 px between
+  cards** (the user's ask: "a bit more" than C's 8, chosen side by side).
+- **Its heading** (`row`, 36 px): the name in the space's colour (13 px, semibold; right-click →
+  colour, as before), the number of agents (dim), and the chevron that folds them. **No letter
+  tile and no `repo · branch`**: the user's agents each work in their own worktree, so one branch
+  per space says nothing ("useless for me and I want it gone"). The space menu still gets the git
+  it reads for its worktree items. Folded, the heading shows one mark per agent instead of the
+  cards: a spinner while it works, a dot in the blocked or done colour, a ring when idle. Clicks,
+  right-click, drag and the drop line (in the gap above or below the card) are the row's, as before.
+- **Work and Personal are headings, not cards** (`folderHead`, "headings on a line", the second of
+  two styles shown): no folder tile ("the folder is useless here, but the name is useful"); the
+  chevron first, the name (12.5 px, semibold), a 1 px line in the theme's border colour running to
+  the `+` and the count. 6 px below an open heading, 14 px above every heading after the first, so
+  the line between Work and Personal is the divider the user asked for. A folder's colour shows
+  nowhere now (its menu still sets it).
+- **The agent's card** (cards/view.js, C: "fewer lines, more air"): one rounded block (8) with a
+  hairline, the selected one lighter and outlined as before; the state is a **4 px bar** (C had 3;
+  the user: "a bit thicker") set inside the left edge, 5 px in and 10 px from top and bottom,
+  breathing while the agent works, dashed before it reports. Padding 9/9/10/15. Then the title
+  row (20 px), the model line (20 px, 5 px below), and **git, PR, CI and Linear as chips** (20 px,
+  rounded 6, 5 px apart, wrapping; 8 px below). Git: the branch and its state (`develop clean`,
+  `↑2 · 1 file`). PR: `#482 Draft`; Linear: `ORC-113 In Progress`, each on its state's tint, the
+  title on hover (`tooltip`). CI: `CI 12 passed` / `CI 3 of 12` / `CI 2 failed` (`ciRow`'s `chip`),
+  the failing check's name on hover. Each chip opens its panel, as the rows did. Todos and
+  subagents keep their rows under the chips.
+- Tests: `test/space-cards.test.js` (cards, outline, 12 px, folded marks, headings, folding), and
+  in `test/panel.test.js` the bar, the chips and their hovers.
+
 ## Decisions (the user's)
 
 - Layout **"D + status on the right"**: a card with a 5 px left bar in the agent's state colour,
@@ -143,7 +179,8 @@ own in Herdr's order, its git from its first terminal not in a worktree; `test/s
 - `test/*.test.js`: node --test --test-reporter=spec test/*.test.js (from this folder);
   `test/panel.test.js` drives main.js through `test/harness` (stand-ins for Herdr's modules);
   `test/data.test.js` drives `CardData`'s model row timing against a small stand-in world;
-  `test/spaces.test.js` checks space rows with agents in worktrees (order, letter, git, drag);
+  `test/spaces.test.js` checks spaces with agents in worktrees (order, no branch, drag);
+  `test/space-cards.test.js` the space cards and the Work/Personal headings (design C2);
   `test/codex.test.js` Codex cards (tier colours, the status file, the watch).
 
 ## Progress

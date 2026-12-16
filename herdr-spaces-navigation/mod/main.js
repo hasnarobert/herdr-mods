@@ -3,26 +3,27 @@
 // MIT) and by this fork (tab rows, tab navigation keys, space and folder
 // colors, MIT). See NOTICE.
 //
-// Workspace spaces: stable colored avatars, in Herdr's order, grouped by machine when
-// more than one is known. After a space's name, the repo its first terminal not in a
-// worktree is in now (else its first terminal's), only where unusual: branch, ahead/behind.
-// A space whose agents work in worktrees is a row like any other (the user's ask,
+// Workspace spaces, in Herdr's order, grouped by machine when more than one is known. Each
+// space is a card (the user's design C2, 2026-12-16; CARDS.md): its name in its stable colour,
+// no letter tile, no repo or branch (the user's agents each work in their own worktree), then
+// its agents' cards; 12 px between cards, the space you're in outlined.
+// A space whose agents work in worktrees is a card like any other (the user's ask,
 // 2026-12-15): it used to go under its checkout's space, where it couldn't be dragged.
-// Agent state lives in the agents list, not here. Click to switch, right-click for its
-// menu, drag to reorder.
+// Click a space's heading to switch, right-click for its menu, drag it to reorder.
 //
-// Tabs (herdr-spaces-navigation): each space's agent tabs hang under it, as cards. Only
+// Tabs (herdr-spaces-navigation): each space's agent tabs are cards in its card. Only
 // agents show (the user's ask, 2026-11-08): terminals, script runs, Vim and other tabs don't,
-// and a space with no agent is its row alone. Click a card to show that space and tab,
-// double-click to rename it, right-click for its menu. A space's chevron folds its tabs away.
+// and a space with no agent is its heading alone. Click a card to show that space and tab,
+// double-click to rename it, right-click for its menu. A space's chevron folds its cards away,
+// leaving a mark per agent.
 //
-// Agent cards (the user's design, 2026-11-08; CARDS.md): a tab with an agent is a card instead
-// of a row: a left border in the agent's state colour (breathing while it works), then its git,
-// PR, CI, Linear issue, todos and subagents, each row opening its panel (cards/).
+// Agent cards (the user's design, 2026-11-08, redrawn as C2 on 2026-12-16; CARDS.md): a state
+// bar in the agent's state colour (breathing while it works), the title, the model line, then
+// git, PR, CI and Linear as chips that open their panel, then todos and subagents (cards/).
 //
-// Folders (Herdr's own spaces mod, cloned): spaces dragged onto a folder's
-// header go in it, dropped on a space they join its folder, dropped below the
-// list they leave. A folder folds; right-click colors, edits or deletes it.
+// Folders (Herdr's own spaces mod, cloned), drawn as headings with no tile since C2: spaces
+// dragged onto a folder's heading go in it, dropped on a space they join its folder, dropped
+// below the list they leave. A folder folds; right-click colors, edits or deletes it.
 // A folder can start its new spaces in a folder, and collect the spaces
 // working in folders matching its rules. A folder on this computer collects
 // another machine too, with its header and spaces, when a rule matches the
@@ -34,7 +35,7 @@ import { spaces, machines, panes, run, openOverlay, closeOverlay, props, exec, h
 import { localId, place, placesOf, repoPlace, collects, folderOf, lastPart, nextStop, nextTab, programsByTab, tabName } from "./logic.js";
 import { CardData, statusDir, codexDir } from "./cards/data.js";
 import { cardModel, cardTargets } from "./cards/card.js";
-import { agentCard } from "./cards/view.js";
+import { agentCard, palette } from "./cards/view.js";
 
 // A machine's folders live in a file in its home, so every screen showing its
 // spaces shows the same folders: { list: [{ id, name, folded }], of: { spaceId:
@@ -479,7 +480,7 @@ export default class Spaces extends View {
     const programs = programsByTab(ps);
     const draw = (r, away) => {
       seen.push({ id: r.w.id, shown: !away });
-      return away ? [] : collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.tabRows(r, programs, t)];
+      return away ? [] : collapsed ? [this.compact(r, t)] : [this.spaceCard(r, programs, t)];
     };
     const placed = rows.map((r) => ({ ...r, folder: folderOf(r.w, f, ps), nested }));
     return [
@@ -503,8 +504,11 @@ export default class Spaces extends View {
     const target = this.pressed !== null && this.overFolder === f.id;
     // A folder dragged over this one: a line where it would go, as for spaces.
     const moving = this.moving, aimed = moving && moving.id !== f.id && this.overMove === f.id;
-    // As tall as a space's row, with an 18px tile where a space has its avatar.
-    const head = h_flex().relative().id(`folder-${f.id}`).h(30).flex_none().px(collapsed ? 2 : 8).gap(9).items_center().rounded(8)
+    // A heading (the user's design C2, 2026-12-16): no folder tile; the chevron, the name, a thin
+    // rule to the + and the count. 14 px above it when cards come before, 6 px below it to its first.
+    const head = h_flex().relative().id(`folder-${f.id}`).h(30).flex_none().pl(collapsed ? 2 : 4).pr(collapsed ? 2 : 8).gap(6).items_center().rounded(8)
+      .when(n > 0, (el) => el.mt(14))
+      .when(!f.folded, (el) => el.mb(6))
       .text_color(t.foreground).cursor_pointer()
       .when(target, (el) => el.bg(t.selected).border_1().border_color(t.accent))
       .when(!target, (el) => el.hover((s) => s.bg(t.hover)))
@@ -525,20 +529,18 @@ export default class Spaces extends View {
       })
       .on_click(() => this.toggleFolder(machine, f.id))
       .on_mouse_down("right", () => openOverlay({ mod: MOD, kind: "popup", width: 236, height: 190, props: { folderMenu: f.id, machine } }));
-    // Built like a space's avatar: a filled 18px tile in the folder's color, its mark in white.
-    const tile = h_flex().size(18).flex_none().rounded(5).items_center().justify_center().bg(f.color ? (MARK[f.color] ?? f.color) : t.dim)
-      .child(svg("mods/workspace-chrome/folder.svg").size(13).text_color("#ffffff"));
-    if (collapsed) return head.justify_center().child(tile);
+    const chevron = svg(`mods/workspace-chrome/chevron-${f.folded ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim);
+    if (collapsed) return head.justify_center().child(chevron);
     return head
-      .child(tile)
-      .child(div().flex_1().min_w(0).truncate().font_medium().child(f.name))
+      .child(chevron)
+      .child(div().flex_none().max_w(180).truncate().text_size(12.5).font_semibold().child(f.name))
+      .child(div().flex_1().h(1).ml(6).mr(4).bg(t.border))
       // Folded, it still says when something in it is running or needs you.
       .when(f.folded && status === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
       .when(f.folded && Boolean(status) && status !== "working", (el) => el.child(div().flex_none().text_color(tone(t, status)).child(glyph(status))))
       .child(div().id(`folder-add-${f.id}`).flex_none().px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => { cx.stop_propagation(); newSpaceIn(machine, f.id); }).child("+"))
-      .child(div().flex_none().text_size(11.5).text_color(t.dim).child(String(inside.length)))
-      .child(svg(`mods/workspace-chrome/chevron-${f.folded ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim));
+      .child(div().flex_none().text_size(11.5).text_color(t.dim).child(String(inside.length)));
   }
 
   // Color dots in rows of eight; `current` ringed, `pick` runs on a click.
@@ -689,28 +691,6 @@ export default class Spaces extends View {
     ];
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one.
-  gitTail(g, name, t) {
-    const raw = g.branch ?? "detached";
-    const same = (a) => a.toLowerCase() === name.toLowerCase();
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = same(g.name) ? "" : g.name;
-    const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
-    return h_flex()
-      .flex_1()
-      .min_w(0)
-      .gap(5)
-      .justify_end()
-      .items_center()
-      .text_size(11.5)
-      .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
-  }
-
   // A space dragged here (`from`, an index in spaces()) and released on the
   // space at `i`, or on one of its tabs: it goes to that place, and into that
   // space's folder.
@@ -745,12 +725,11 @@ export default class Spaces extends View {
 
   tabRows({ w, i, folder, nested }, programs, t) {
     if (this.tabsFolded.has(w.id)) return [];
-    const pad = (folder || nested ? 26 : 8) + 27;
     return this.listedTabs(w).map((c) => {
       const program = programs[c.id];
       const name = tabName(c, program);
       const shown = w.active && c.active;
-      return this.card(this.targetsByTab.get(c.id), { w, i, folder, c, name, program, shown, pad }, t);
+      return this.card(this.targetsByTab.get(c.id), { w, i, folder, c, name, program, shown }, t);
     });
   }
 
@@ -762,7 +741,7 @@ export default class Spaces extends View {
 
   // An agent tab's card. It keeps the tab row's own ways: click shows the tab, double-click
   // renames it, right-click opens its menu, and it takes part in dragging a space.
-  card(target, { w, i, folder, c, name, program, shown, pad }, t) {
+  card(target, { w, i, folder, c, name, program, shown }, t) {
     const model = cardModel({ tab: { ...c, name }, pane: target.pane, shown, now: Date.now(), data: this.cards.dataFor(target) });
     const decorate = (el) => el
       .on_mouse_down("left", (e) => { if (e.click_count === 2) run("tab.rename", { id: c.id }); })
@@ -781,7 +760,7 @@ export default class Spaces extends View {
         openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: w.id } } });
       });
     return agentCard(model, {
-      t, ml: pad - 10, program, now: Date.now(), unfolded: this.unfolded.has(c.id), decorate,
+      t, program, now: Date.now(), unfolded: this.unfolded.has(c.id), decorate,
       onRow: (row, cx) => this.openRow(row, target, cx),
       onToggle: (cx) => { this.unfolded.has(c.id) ? this.unfolded.delete(c.id) : this.unfolded.add(c.id); cx.notify(); },
       onSub: (s) => run("agent.focus", { terminal: s.terminal }),
@@ -810,29 +789,51 @@ export default class Spaces extends View {
     if (elsewhere) cx.timer.after(350, show); else show();
   }
 
-  row({ w, i, g, folder, nested }, t) {
-    const on = w.active;
+  // A space's card (the user's design C2, 2026-12-16): its heading, then its agents' cards. The
+  // space you're in is outlined; the others have a quiet border; 12 px between cards. A space
+  // dragged over this one shows where it would go: a line in the gap above or below.
+  spaceCard(r, programs, t) {
+    const { w, i } = r;
+    const p = palette(t);
+    const open = !this.tabsFolded.has(w.id) && this.listedTabs(w).length > 0;
+    const aimed = this.pressed !== null && this.over === i && this.pressed !== i;
+    return v_flex()
+      .id(`space-card-${w.id}`)
+      .relative()
+      .flex_none()
+      .mb(12)
+      .rounded(10)
+      .border_1()
+      .bg(p.space)
+      .border_color(w.active ? p.spaceOutline : p.spaceBorder)
+      .when(!w.active, (el) => el.hover((s) => s.border_color(p.spaceHover)))
+      .when(this.pressed === i && this.over !== i, (el) => el.opacity(0.5))
+      .when(aimed, (el) => el.child(div().absolute().left(0).right(0).h(2).rounded(1).bg(t.accent)
+        .when(this.pressed < i, (line) => line.bottom(-7))
+        .when(this.pressed > i, (line) => line.top(-7))))
+      .child(this.row(r, t, open))
+      .when(open, (el) => el.child(v_flex().px(6).pb(6).gap(6).children(this.tabRows(r, programs, t))));
+  }
+
+  // A space's heading in its card: its name in its colour (no letter tile, no repo or branch: the
+  // user's agents each work in their own worktree), how many agents, and the chevron that folds
+  // them; folded, a mark per agent instead. Click to switch, right-click for its menu, drag it.
+  row({ w, i, g, folder }, t, open = true) {
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const listed = this.listedTabs(w);
     const tabsFolded = this.tabsFolded.has(w.id);
-    return v_flex()
-      .relative()
+    return h_flex()
       .id(`space-${w.id}`)
-      .pl(folder || nested ? 26 : 8)
-      .pr(8)
-      .h(30)
+      .h(36)
+      .pl(12)
+      .pr(6)
+      .gap(8)
       .flex_none()
-      .justify_center()
-      .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-      .when(this.pressed === i && this.over !== i, (el) => el.opacity(0.5))
-      .when(this.pressed !== null && this.over === i && this.pressed !== i, (el) => el.child(
-        div().absolute().left(0).right(0).h(2).bg(t.accent)
-          .when(this.pressed < i, line => line.bottom(0))
-          .when(this.pressed > i, line => line.top(0)),
-      ))
+      .items_center()
+      .rounded(9)
+      .cursor_pointer()
       .on_mouse_down("left", () => {
         this.pressed = i;
         this.over = i;
@@ -849,20 +850,28 @@ export default class Spaces extends View {
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w, g))
-      .child(
-        h_flex()
-          .gap(9)
-          .items_center()
-          .child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?"))
-          .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(g, w.name, t) : div().flex_1())
-          // Folds this space's tabs; pressing it starts no drag.
-          .when(this.listedTabs(w).length > 0, (el) => el.child(div().id(`space-tabs-${w.id}`).flex_none().p(3).rounded(4).text_color(t.dim)
-            .hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => { cx.stop_propagation(); this.toggleTabs(w.id); cx.notify(); })
-            .child(svg(`mods/workspace-chrome/chevron-${tabsFolded ? "right" : "down"}.svg`).size(11)))),
-      );
+      .child(div().min_w(0).flex_shrink(1).truncate().text_size(13).font_semibold().text_color(fill).child(w.name))
+      .when(listed.length > 0, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(String(listed.length))))
+      .child(div().flex_1())
+      .when(!open && listed.length > 0, (el) => el.child(this.marks(listed, t)))
+      // Folds this space's agents; pressing it starts no drag.
+      .when(listed.length > 0, (el) => el.child(div().id(`space-tabs-${w.id}`).size(17).flex_none().flex().items_center().justify_center()
+        .rounded(4).text_color(t.dim)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.toggleTabs(w.id); cx.notify(); })
+        .child(svg(`mods/workspace-chrome/chevron-${tabsFolded ? "right" : "down"}.svg`).size(11))));
+  }
+
+  // A folded space's agents, one mark each: a spinner while it works, a dot when it needs you or
+  // has finished, a ring when idle.
+  marks(listed, t) {
+    return h_flex().flex_none().gap(5).items_center().children(listed.map((c) => {
+      const status = this.targetsByTab.get(c.id)?.pane?.status ?? c.status;
+      if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(10).flex_none().text_color(t.working).spin(900);
+      if (status === "blocked" || status === "done") return div().size(7).rounded(4).flex_none().bg(t[status]);
+      return div().size(7).rounded(4).flex_none().border_1().border_color(status === "idle" ? t.idle : t.unknown);
+    }));
   }
 
   compact({ w, i }, t) {
@@ -885,7 +894,7 @@ export default class Spaces extends View {
     if (this.spaceMenu) return this.spaceMenuView(t);
     if (this.editing) return this.editView(t);
     const collapsed = narrow();
-    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+    const hues = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
     const ids = new Set(sp.map(p => p.id));
     const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
@@ -893,7 +902,7 @@ export default class Spaces extends View {
     for (const p of sp) {
       if (kept[p.id] || p.name === "~") continue;
       const uses = c => Object.values(kept).filter(v => v === c).length;
-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
+      kept[p.id] = hues.reduce((best, c) => uses(c) < uses(best) ? c : best);
       changed = true;
     }
     if (changed) setShared("space.colors", kept);

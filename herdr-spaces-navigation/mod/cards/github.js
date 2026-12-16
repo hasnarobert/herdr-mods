@@ -61,18 +61,19 @@ export function prRow(pr) {
 
 const checks = (n) => `${n} check${n === 1 ? "" : "s"}`;
 
-/** The CI row for a branch's checks, or null when it has none. */
+/** The CI row for a branch's checks, or null when it has none. `chip`: the few words the card's CI
+ *  chip shows after "CI" (design C2): "12 passed", "3 of 12", "2 failed", "queued", "cancelled". */
 export function ciRow(list) {
   if (!list?.length) return null;
   const base = { kind: "ci", prefix: "CI", suffix: null };
   const counted = list.filter((c) => c.phase !== "skipped");
   const failed = counted.filter((c) => c.phase === "failed");
-  if (failed.length) return { ...base, icon: "fail", iconTone: "red", lead: failed[0].name, suffix: failed.length > 1 ? `+${failed.length - 1}` : null, tag: tag("Failed", "red") };
+  if (failed.length) return { ...base, icon: "fail", iconTone: "red", lead: failed[0].name, suffix: failed.length > 1 ? `+${failed.length - 1}` : null, tag: tag("Failed", "red"), chip: `${failed.length} failed` };
   const done = counted.filter((c) => ["passed", "cancelled"].includes(c.phase)).length;
   const running = counted.some((c) => c.phase === "running");
-  if (running || (done && done < counted.length)) return { ...base, icon: "run", iconTone: "yellow", lead: `${done} of ${counted.length} checks`, tag: tag("Running", "yellow") };
-  if (counted.length && !done) return { ...base, icon: "queued", iconTone: "muted", lead: "waiting for a runner", tag: tag("Queued", "muted") };
+  if (running || (done && done < counted.length)) return { ...base, icon: "run", iconTone: "yellow", lead: `${done} of ${counted.length} checks`, tag: tag("Running", "yellow"), chip: `${done} of ${counted.length}` };
+  if (counted.length && !done) return { ...base, icon: "queued", iconTone: "muted", lead: "waiting for a runner", tag: tag("Queued", "muted"), chip: "queued" };
   const cancelled = counted.find((c) => c.phase === "cancelled");
-  if (cancelled) return { ...base, icon: "cancel", iconTone: "muted", lead: cancelled.name, tag: tag("Cancelled", "muted") };
-  return { ...base, icon: "ok", iconTone: "green", lead: checks(counted.length || list.length), tag: tag("Passed", "green") };
+  if (cancelled) return { ...base, icon: "cancel", iconTone: "muted", lead: cancelled.name, tag: tag("Cancelled", "muted"), chip: "cancelled" };
+  return { ...base, icon: "ok", iconTone: "green", lead: checks(counted.length || list.length), tag: tag("Passed", "green"), chip: `${counted.length || list.length} passed` };
 }

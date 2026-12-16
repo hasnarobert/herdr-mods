@@ -66,10 +66,14 @@ test("an agent tab is a card with every row, in order; other tabs don't show", a
   const order = ["model", "git", "pr", "ci", "linear", "todo", "subs"].map((k) => ids.indexOf(`card-tb1-${k}`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   const text = textOf(h.byId("card-tb1"));
-  for (const s of ["ORC-113 requirements", "4m", "Opus 5.5", "· xhigh", "ctx", "56%", "orc-113-requirements", "↑2", "1 file", "#482", "Requirements for the import flow", "Draft",
-    "CI", "1 of 2 checks", "Running", "ORC-113", "Import flow requirements", "In Progress", "Write the import parser", "1/3", "2 subagents", "2 working"]) {
+  for (const s of ["ORC-113 requirements", "4m", "Opus 5.5", "· xhigh", "ctx", "56%", "orc-113-requirements", "↑2", "1 file", "#482", "Draft",
+    "CI 1 of 2", "ORC-113", "In Progress", "Write the import parser", "1/3", "2 subagents", "2 working"]) {
     assert.ok(text.includes(s), `card shows "${s}"`);
   }
+  // Design C2: git, PR, CI and Linear are chips; a PR's or an issue's title shows on hover.
+  assert.deepEqual(h.byId("card-tb1-pr").calls.tooltip, ["#482 Requirements for the import flow"]);
+  assert.deepEqual(h.byId("card-tb1-linear").calls.tooltip, ["ORC-113 Import flow requirements"]);
+  for (const k of ["git", "pr", "ci", "linear"]) assert.deepEqual(h.byId(`card-tb1-${k}`).calls.h, [20], `${k}: a 20 px chip`);
 });
 
 // The model row in its model's colour (the user's mockup A): the sparkle and the name, not the effort.
@@ -107,28 +111,23 @@ test("a model of no known family keeps the grey model row", async () => {
   assert.ok(!["#ff5cf0", "#7aa2f7", "#2ac3de", "#c0caf5"].includes(lead.calls.text_color[0]), "the usual grey name");
 });
 
-// A card is two layers: the bar (the whole card's rounded shape in the state colour) and, over it,
-// the body (the card's background and everything in it) starting 5 px in, with square left corners.
-// What shows of the bar is D's: rounded where it meets the card's edge, straight inside.
+// Design C2 (2026-12-16): the card is one rounded block; its state is a bar set inside its left edge.
 const layers = (h, id) => {
-  const parts = h.byId(id).children.map((c) => c.__data);
-  return { card: h.byId(id), bar: parts.find((c) => c.calls.absolute), body: parts.find((c) => !c.calls.absolute) };
+  const card = h.byId(id);
+  return { card, bar: card.children.map((c) => c.__data).find((c) => c.calls.absolute), body: card };
 };
 
-test("the left bar is D's: 5 px, rounded on the card's edge, straight inside; the working card's breathes", async () => {
+test("the state bar: 4 px, set inside the card's left edge and rounded; the working card's breathes", async () => {
   const h = setup();
   await h.start();
   fill(h);
   h.render();
   for (const id of ["card-tb1", "card-tb4"]) {
-    const { card, bar, body } = layers(h, id);
-    assert.equal(card.calls.bg, undefined, `${id}: the card itself has no background`);
-    assert.ok(bar.calls.inset_0, `${id}: the bar layer is the whole card`);
-    assert.deepEqual(bar.calls.rounded, card.calls.rounded, `${id}: with the card's corners`);
-    assert.deepEqual(body.calls.ml, [5], `${id}: the body starts 5 px in`);
-    assert.deepEqual(body.calls.rounded_r, card.calls.rounded, `${id}: rounded on the right`);
-    assert.equal(body.calls.rounded, undefined, `${id}: square on the left, so the bar's inner edge is straight`);
-    assert.ok(textOf(body).length > 0, `${id}: the body holds the card's content`);
+    const { card, bar } = layers(h, id);
+    assert.ok(card.calls.bg, `${id}: the card has its own background`);
+    assert.deepEqual(card.calls.rounded, [8], `${id}: rounded`);
+    assert.deepEqual([bar.calls.w, bar.calls.left, bar.calls.top, bar.calls.bottom, bar.calls.rounded], [[4], [5], [10], [10], [2]], `${id}: the bar`);
+    assert.ok(textOf(card).length > 0, `${id}: the card holds its content`);
   }
   assert.deepEqual(layers(h, "card-tb1").bar.calls.bg, ["#e0af68"]);
   assert.deepEqual(layers(h, "card-tb1").bar.calls.loop, ["opacity", { from: 1, to: 0.25, period: 2200 }]);
@@ -145,12 +144,9 @@ test("the card of the tab you're on stands out at a glance: lighter, outlined, i
   h.render();
   const on = layers(h, "card-tb1").body, off = layers(h, "card-tb4").body;
   assert.ok(lum(on.calls.bg[0]) - lum(off.calls.bg[0]) >= 10, `clearly lighter: ${on.calls.bg[0]} vs ${off.calls.bg[0]}`);
-  // A hairline on the top, right and bottom (the left is the bar), on every card so nothing
-  // shifts when the selection moves, seen only on the one you're on.
-  for (const b of [on, off]) {
-    assert.deepEqual([b.calls.border_t, b.calls.border_r, b.calls.border_b], [[1], [1], [1]]);
-    assert.equal(b.calls.border_l, undefined);
-  }
+  // A hairline all round, on every card so nothing shifts when the selection moves, seen only on
+  // the one you're on.
+  for (const b of [on, off]) assert.ok(b.calls.border_1, "a hairline");
   assert.ok(lum(on.calls.border_color[0]) - lum(on.calls.bg[0]) >= 8, "the outline shows");
   assert.deepEqual(off.calls.border_color, off.calls.bg, "no outline on the others");
   assert.deepEqual(off.hover.border_color, off.hover.bg, "nor while pointed at");
@@ -159,8 +155,8 @@ test("the card of the tab you're on stands out at a glance: lighter, outlined, i
   const title = (text) => h.nodes.find((n) => n.children.includes(text));
   assert.deepEqual(title("ORC-113 requirements").calls.text_color, [THEME.foreground]);
   assert.notDeepEqual(title("ci-test-db-image").calls.text_color, [THEME.foreground]);
-  // A row's hover still shows on the lighter card.
-  assert.ok(lum(h.byId("card-tb1-git").hover.bg[0]) > lum(on.calls.bg[0]), "row hover visible on the selected card");
+  // A chip's hover still shows on the lighter card.
+  assert.ok(lum(h.byId("card-tb1-git").hover.bg[0]) > lum(on.calls.bg[0]), "chip hover visible on the selected card");
 });
 
 test("an agent that hasn't reported yet gets a dashed left bar", async () => {

@@ -1,7 +1,7 @@
 // Space rows and worktrees (the user's ask, 2026-12-15): a space is never moved under another
-// space's row because an agent in it works in a worktree. Every space keeps its letter and its
-// place in Herdr's order, so dragging moves it; its repo and branch come from its first terminal
-// that isn't in a worktree, else its first terminal.
+// space's row because an agent in it works in a worktree. Every space keeps its place in Herdr's
+// order, so dragging moves it. Since design C2 (2026-12-16) a space's card shows no repo or branch
+// at all: the user's agents each work in their own worktree, so one space-wide branch says nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { harness, textOf } from "./harness/index.js";
@@ -40,7 +40,7 @@ function know(h) {
 const rows = (h) => h.ids().filter((id) => /^space-s\d+$/.test(id));
 const srcs = (n) => [n.src, ...n.children.filter((c) => c && typeof c === "object").flatMap((c) => srcs(c.__data ?? c))].filter(Boolean);
 
-test("a space whose first agent works in a worktree keeps its own row: its letter, Herdr's order", async () => {
+test("a space whose first agent works in a worktree keeps its own card, in Herdr's order", async () => {
   const { h } = setup();
   await h.start();
   know(h);
@@ -48,27 +48,26 @@ test("a space whose first agent works in a worktree keeps its own row: its lette
   assert.deepEqual(rows(h), ["space-s1", "space-s2", "space-s3"], "Various fixes stays below Shop, as Herdr orders them");
   const row = h.byId("space-s3");
   assert.ok(!srcs(row).includes("mods/workspace-chrome/branch.svg"), "no worktree branch glyph");
-  assert.match(textOf(row), /^\s*V\b/, "its letter avatar comes first");
+  assert.match(textOf(row), /^\s*Various fixes\b/, "its name comes first: no letter tile");
 });
 
-test("its repo and branch come from its first terminal that isn't in a worktree", async () => {
+test("a space's heading names no repo or branch, its checkout's or a worktree's", async () => {
   const { h } = setup();
   await h.start();
   know(h);
   h.render();
   const text = textOf(h.byId("space-s3"));
-  assert.match(text, /orchard · develop/);
-  assert.doesNotMatch(text, /orc-12/);
+  assert.doesNotMatch(text, /orchard|develop|orc-12/);
 });
 
-test("a space whose terminals are all in worktrees is a row of its own too, with the first one's repo and branch", async () => {
+test("a space whose terminals are all in worktrees is a card of its own too, with no branch", async () => {
   const { h } = setup({ fixes: [TREE, TREE2] });
   await h.start();
   know(h);
   h.render();
   assert.deepEqual(rows(h), ["space-s1", "space-s2", "space-s3"]);
   assert.ok(!srcs(h.byId("space-s3")).includes("mods/workspace-chrome/branch.svg"));
-  assert.match(textOf(h.byId("space-s3")), /orchard · feature\/orc-12/);
+  assert.doesNotMatch(textOf(h.byId("space-s3")), /orchard|orc-12/);
 });
 
 test("a space dragged above another stays where it was dropped, though its first agent works in a worktree", async () => {
