@@ -11,7 +11,8 @@ the layout's `revive` block; the Revive button in `tabs-run/`.
 **Status** — from [dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive) 0.4.1, its
 dialog rebuilt as a side panel 2026-11-05. Captured 2026-11-10 (herdr-app 0.1.13, hc 0.1.18,
 Claude Code 2.1.322). Codex added 2026-12-16 (codex-cli 0.175.0, herdr-app 0.1.20), its parts
-ported from upstream's 0.9.1; 18 tests, for the Codex parts only. Not yet installed on a fresh
+ported from upstream's 0.9.1; 18 tests, for the Codex parts only; a Codex session recorded live
+the same day. Not yet installed on a fresh
 machine from this repo.
 
 **Depends on** — Node, `hc`, bash as Herdr's shell, both Claude profiles (`prerequisites/`).
@@ -93,8 +94,10 @@ Don't restart Herdr or my session to test resuming; ask me.
 - Herdr owns `~/.codex/herdr-agent-state.sh` and may rewrite `~/.codex/hooks.json` when it updates
   its Codex integration. If the panel's setup line shows ✕ Codex hooks, press Install (or run
   `install`) again, then trust the hooks at the next Codex start.
-- Codex fires `SessionStart` when a new session gets its first message (upstream's note), so a
-  Codex opened and left empty is not recorded; there is nothing to resume then anyway.
-- Codex's hook events were not captured live on 0.175: running a test Codex with hooks needs
-  either your trust or `--dangerously-bypass-hook-trust`, and neither is mine to use. The quit
+- Codex fires `SessionStart` when a session gets its first message, a resumed one too (seen
+  live on 0.175.0, 2026-12-16: `codex resume <id>` was recorded at the first message, not at
+  start). A Codex opened and left without a message isn't recorded; there is nothing new to
+  resume then anyway.
+- Codex's `SessionEnd` wasn't watched live: running a test Codex with hooks needs either my
+  trust or `--dangerously-bypass-hook-trust`, and neither is the agent's to use. The quit
   handling is built not to depend on the reason Codex sends.
