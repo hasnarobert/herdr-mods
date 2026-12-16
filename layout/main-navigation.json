@@ -201,20 +201,6 @@
               "content": {
                 "mod": "usage-limits"
               }
-            },
-            {
-              "id": "status",
-              "type": "block",
-              "size": {
-                "px": 260
-              },
-              "content": {
-                "mod": "status-bar",
-                "props": {
-                  "part": "info",
-                  "align": "end"
-                }
-              }
             }
           ]
         }

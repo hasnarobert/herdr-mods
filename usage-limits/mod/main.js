@@ -9,6 +9,11 @@
 // while Claude works, a compaction once it stops. Only that session changes: the default Claude
 // saves for new sessions is put back.
 //
+// A Codex session gets the same control: its status line's state comes from Codex's status-line
+// provider (~/.local/state/codex-statusline/<pid>.json), its models from Codex's own list, and its
+// typist (helpers/codex-type.py) works Codex's /model picker with its "session" choice, at its
+// prompt only. Its compaction is the plain one.
+//
 // From nozikov/herdr-usage-limits (MIT); NOTES.md says what differs. Data comes from small helpers
 // that run the claude CLI itself (helpers/*.sh); this mod never reads a token. Everything below
 // main.js is pure and tested.
@@ -22,13 +27,14 @@ import { effectivePrefs, isOnBar, isShown, toggleOnBar, toggleProvider, toggleSh
 import { parseSession, sessionOnBar, sessionView } from "./lib/session.js";
 import { nextState } from "./lib/state.js";
 import { COMMANDS, TYPIST, blockedReason, controlView, controlWidth, effortLevels, modelColor, modelMenu, parseModels, parseStatus, statusIds, typistArgs, typistNote, typistResult } from "./lib/claude-session.js";
+import { CODEX_TYPIST, codexBlockedReason, codexEffortFor, codexPids, codexTypistArgs, parseCodexModels, parseCodexStatus } from "./lib/codex-session.js";
 import { tokens } from "./lib/format.js";
 
 const MOD = "usage-limits";
 const KEY_STATE = "usage-limits.state";
 const KEY_PREFS = "usage-limits.prefs";
 const KEY_REFRESH = "usage-limits.refresh";
-const KEY_MODELS = "usage-limits.models"; // providerId → { at, models }: what /model can switch to
+const KEY_MODELS = "usage-limits.models"; // providerId ("codex" too) → { at, models }: what /model can switch to
 const FETCH_EVERY = 5 * 60;       // s, installed providers
 const MISSING_EVERY = 60 * 60;    // s, not-installed providers
 const REFRESH_COOLDOWN = 30;      // s
@@ -46,12 +52,20 @@ const LEFT_W = 48;                // the time-left column in the panel
 const PANEL_OPEN_DELAY = 350;     // ms, so passing over the bar doesn't flash it
 const PANEL_CLOSE_DELAY = 300;    // ms, lets the pointer cross from the bar to the card
 
+// What the Codex model and effort menus say they change.
+const CODEX_NOTE = "Picked in Codex's own /model, for this session only: Codex's default for new sessions stays as it is.";
+
 const now = () => Math.floor(Date.now() / 1000);
 const states = () => shared(KEY_STATE) ?? {};
 /** A profile's CLAUDE_CONFIG_DIR. */
 const profileDir = (p) => `${home()}/${p.configDir}`;
 /** Where helpers/save-status.sh keeps what each session's status line was given. */
 const statusDir = () => `${home()}/.local/state/claude-statusline`;
+/** Codex: where its status-line provider keeps each Codex process's state, and its model list. */
+const CODEX = "codex"; // its provider's id
+const claudes = () => PROVIDERS.filter((p) => p.agent === "claude");
+const codexDir = () => `${home()}/.local/state/codex-statusline`;
+const codexModelsFile = () => `${home()}/.codex/models_cache.json`;
 
 function levelColor(level, t) {
   if (level === "hot") return t.ansi1 ?? t.blocked;
@@ -86,12 +100,14 @@ export default class UsageLimits extends View {
     this.controlBusy = false;
     this.controlAgain = false; // asked to look again while looking
     this.statusSeen = new Set(); // sessions whose status line has written since the mod started
+    this.codexSeen = new Set();  // Codex processes whose state has been written since then
     this.menu = null;      // the open menu: "ul-model", "ul-effort" or "ul-context"
     this.modelsBusy = {};  // providerId → model list being asked for
     this.tick(cx, true);
     cx.timer.every(60 * 1000, (cx) => this.tick(cx, false));
     cx.timer.every(CONTROL_EVERY, (cx) => this.resolveControl(cx));
     this.watchStatus(cx);
+    this.watchCodex(cx);
   }
 
   // Fetch whatever is due, then redraw (countdowns and pace move every minute).
@@ -115,7 +131,8 @@ export default class UsageLimits extends View {
       let next;
       const prev = states()[p.id] ?? { report: null, lastGood: null, installed: null };
       try {
-        const r = await exec("sh", [`${appHome()}/mods/${MOD}/${p.helper}`, profileDir(p)]);
+        const helper = `${appHome()}/mods/${MOD}/${p.helper}`;
+        const r = await exec(p.program ?? "sh", p.program === "python3" ? ["-I", helper, profileDir(p)] : [helper, profileDir(p)]);
         next = r.code === 127 ? nextState(prev, null, false) : nextState(prev, p.parse(r.stdout, now()), true);
       } catch (e) {
         next = { ...prev, report: { status: "error", message: String(e?.message ?? e), plan: null, observedAt: now(), source: p.helper, windows: [] } };
@@ -126,14 +143,19 @@ export default class UsageLimits extends View {
     });
   }
 
-  // What /model can switch to on this account (its CLI's initialize reply).
+  // What /model can switch to on this account (its CLI's initialize reply); Codex's from the list
+  // Codex keeps itself, so no program starts for it.
   fetchModels(p, cx) {
     if (this.modelsBusy[p.id]) return;
     this.modelsBusy[p.id] = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("sh", [`${appHome()}/mods/${MOD}/helpers/claude-request.sh`, profileDir(p), "initialize"]);
-        const models = r.code === 0 ? parseModels(r.stdout) : null;
+        let models;
+        if (p.id === CODEX) models = parseCodexModels(await readTextFile(codexModelsFile()));
+        else {
+          const r = await exec("sh", [`${appHome()}/mods/${MOD}/helpers/claude-request.sh`, profileDir(p), "initialize"]);
+          models = r.code === 0 ? parseModels(r.stdout) : null;
+        }
         if (models) setShared(KEY_MODELS, { ...(shared(KEY_MODELS) ?? {}), [p.id]: { at: now(), models } });
       } catch {
         // tried again at the next minute's tick
@@ -147,7 +169,7 @@ export default class UsageLimits extends View {
   // what that session's status line was last given. The process's session file in a profile is what
   // says it's Claude, so a session shows before Herdr reports the agent. The session is kept even
   // before its status line has written (status null), so its first write shows at once; until then
-  // the bar shows nothing.
+  // the bar shows nothing. A Codex is found by its process's state file (or Herdr saying it's Codex).
   resolveControl(cx) {
     if (this.controlBusy) {
       this.controlAgain = true; // what this look finds may already be out of date
@@ -165,13 +187,17 @@ export default class UsageLimits extends View {
         const info = JSON.parse((await exec("hc", ["get", terminal])).stdout);
         const pid = info.foreground?.pid;
         if (pid) {
-          for (const p of PROVIDERS) {
+          for (const p of claudes()) {
             const own = await readTextFile(`${profileDir(p)}/sessions/${pid}.json`);
             const sessionId = own ? JSON.parse(own).sessionId : null;
             if (!sessionId) continue;
             const status = parseStatus(await readTextFile(`${statusDir()}/${sessionId}.json`));
             next = { terminal, providerId: p.id, sessionId, status };
             break;
+          }
+          if (!next) {
+            const status = parseCodexStatus(await readTextFile(`${codexDir()}/${pid}.json`));
+            if (status || info.status?.app === "codex") next = { terminal, providerId: CODEX, sessionId: `codex-${pid}`, pid, status };
           }
         }
       } catch {
@@ -183,7 +209,8 @@ export default class UsageLimits extends View {
         this.controlAgain = false;
         return this.resolveControl(cx);
       }
-      if (next) this.statusSeen.add(next.sessionId); // its writes re-read it, nothing more
+      if (next?.pid) this.codexSeen.add(next.pid);
+      else if (next) this.statusSeen.add(next.sessionId); // its writes re-read it, nothing more
       this.control = next;
       cx.notify();
     });
@@ -220,6 +247,36 @@ export default class UsageLimits extends View {
     });
   }
 
+  // Codex's provider wrote a Codex process's state. A process not seen yet (a Codex started) looks at
+  // the focused terminal again; the focused Codex's own write re-reads it. Codex rewrites only when
+  // something changed, so a model or effort change shows at once.
+  watchCodex(cx) {
+    cx.spawn(async (cx) => {
+      await exec("mkdir", ["-p", codexDir()]).catch(() => null);
+      for (;;) {
+        let pids;
+        try {
+          pids = codexPids(await watchFolder(codexDir()), codexDir());
+        } catch {
+          return; // no watching: the 15 s re-read still follows it
+        }
+        const fresh = pids === null || pids.some((pid) => !this.codexSeen.has(pid));
+        for (const pid of pids ?? []) this.codexSeen.add(pid);
+        if (fresh) {
+          this.resolveControl(cx);
+          continue;
+        }
+        const c = this.control;
+        if (c?.providerId !== CODEX || !pids.includes(c.pid)) continue;
+        const status = parseCodexStatus(await readTextFile(`${codexDir()}/${c.pid}.json`).catch(() => null));
+        if (status && this.control === c) {
+          this.control = { ...c, status };
+          cx.notify();
+        }
+      }
+    });
+  }
+
   // Types a command into the focused session as a person at its keyboard would, right away
   // (helpers/type-into.py; its docstring says how): a draft in the box is stashed first (Claude
   // brings it back), a model switch's own question is answered for that model, and the default
@@ -230,12 +287,24 @@ export default class UsageLimits extends View {
     if (!c?.terminal || this.typing) return;
     const provider = PROVIDERS.find((p) => p.id === c.providerId);
     const settings = kind === "switch" && provider ? `${profileDir(provider)}/settings.json` : null;
-    const args = typistArgs(`${appHome()}/mods/${MOD}/${TYPIST}`, { terminal: c.terminal, text, kind, confirm, settings });
+    this.runTypist(typistArgs(`${appHome()}/mods/${MOD}/${TYPIST}`, { terminal: c.terminal, text, kind, confirm, settings }), "Claude", cx);
+  }
+
+  // The same for a Codex session: its own /model picker, its "session" choice, its plain /compact
+  // (helpers/codex-type.py; its docstring says how).
+  sendCodex(cx, kind, model = null, effort = null) {
+    this.menu = null;
+    const c = this.control;
+    if (!c?.terminal || this.typing) return;
+    this.runTypist(codexTypistArgs(`${appHome()}/mods/${MOD}/${CODEX_TYPIST}`, { terminal: c.terminal, kind, model, effort }), "Codex", cx);
+  }
+
+  runTypist(args, agent, cx) {
     this.typing = true;
     cx.spawn(async (cx) => {
       const ran = await exec("python3", args).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
       this.typing = false;
-      const note = typistNote(typistResult(ran));
+      const note = typistNote(typistResult(ran), agent);
       if (note) notify({ ...note, timeout: note.level === "error" ? 8000 : 5000 });
       cx.notify();
     });
@@ -259,9 +328,9 @@ export default class UsageLimits extends View {
         const app = AGENTS[info.status?.app];
         const pid = info.foreground?.pid;
         if (app && pid) {
-          const r = await exec("sh", [`${appHome()}/mods/${MOD}/helpers/session.sh`, app, String(pid), ...PROVIDERS.map(profileDir)]);
+          const r = await exec("sh", [`${appHome()}/mods/${MOD}/helpers/session.sh`, app, String(pid), ...claudes().map(profileDir)]);
           const data = r.code === 0 ? parseSession(r.stdout, app) : null;
-          const profile = PROVIDERS.find((p) => profileDir(p) === data?.config)?.name ?? null;
+          const profile = claudes().find((p) => profileDir(p) === data?.config)?.name ?? null;
           if (data) next = { data, title: (info.cwd ?? "").split("/").pop(), profile };
         }
       } catch {
@@ -310,12 +379,14 @@ export default class UsageLimits extends View {
 
   // ---------- status bar: drawn like workspace-status beside it ----------
 
+  // A count (Codex's tokens) has no bar, and isn't a limit: a plain number, red at its cap.
   segment(s, density, t) {
     const color = levelColor(s.level, t);
+    const count = s.fill == null;
     return h_flex().gap(5).items_center().flex_none()
       .when(density < 2, (e) => e.child(div().text_size(10.5).text_color(t.dim).child(s.short)))
-      .when(density === 0, (e) => e.child(usageBar(BAR_W, s.fill, s.tick, color, t)))
-      .child(div().whitespace_nowrap().text_color(limitColor(s.level, s.text, t)).child(density === 3 ? s.brief : s.text));
+      .when(density === 0 && !count, (e) => e.child(usageBar(BAR_W, s.fill, s.tick, color, t)))
+      .child(div().whitespace_nowrap().text_color(count ? textColor(s.level, s.text, t) : limitColor(s.level, s.text, t)).child(density === 3 ? s.brief : s.text));
   }
 
   renderBar(cx) {
@@ -380,8 +451,8 @@ export default class UsageLimits extends View {
       .child(h_flex().id(`ul-row-${providerId}-${r.id}`).gap(8).items_center().text_size(12)
         .when(r.hint != null, (e) => e.tooltip(r.hint))
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(r.long))
-        .child(usageBar(PANEL_BAR_W, r.fill, r.tick, levelColor(r.level, t), t))
-        .child(div().w(36).flex_none().flex().justify_end().whitespace_nowrap().text_color(limitColor(r.level, r.percent, t)).child(r.percent))
+        .when(r.fill != null, (e) => e.child(usageBar(PANEL_BAR_W, r.fill, r.tick, levelColor(r.level, t), t)))
+        .child(div().w(36).flex_none().flex().justify_end().whitespace_nowrap().text_color(r.fill == null ? textColor(r.level, r.percent, t) : limitColor(r.level, r.percent, t)).child(r.percent))
         .child(div().w(LEFT_W).flex_none().flex().justify_end().whitespace_nowrap().text_size(11).text_color(t.dim).child(r.left)))
       .when(r.detail !== "", (e) => e.child(div().text_size(11).text_color(t.dim).truncate().child(r.detail)));
   }
@@ -447,7 +518,7 @@ export default class UsageLimits extends View {
     for (const p of PROVIDERS) {
       const s = st[p.id] ?? {};
       const on = isShown(prefs, p.id);
-      const reason = s.installed === false ? "claude not found" : s.report && s.report.status !== "ok" ? s.report.message : null;
+      const reason = s.installed === false ? p.missing : s.report && s.report.status !== "ok" ? s.report.message : null;
       list.child(this.option(`p-${p.id}`, [image(p.icon).size(13).flex_none(), div().flex_none().child(p.name)], on,
         () => save(toggleProvider(this.prefs(), p.id)), t, { extra: reason }));
       const windows = (s.report?.status === "ok" ? s.report : s.lastGood)?.windows ?? [];
@@ -465,7 +536,7 @@ export default class UsageLimits extends View {
         return this.option(`s-${row}`, [name], isOnBar(prefs, row), () => save(toggleOnBar(this.prefs(), row)), t);
       }))
       .child(div().px(8).pt(8).pb(6).text_size(11).text_color(t.dim)
-        .child("Only the bar changes: this panel always shows everything. Read every 5 minutes with each profile's claude CLI; session numbers from its log."));
+        .child("Only the bar changes: this panel always shows everything. Read every 5 minutes with each profile's claude CLI, Codex's tokens from its session logs on this machine; session numbers from Claude's log."));
     return this.card(t)
       .child(this.titleRow(t).pl(canGoBack ? 8 : 14).pr(14)
         .when(canGoBack, (e) => e.child(iconButton("ul-back", "chevron-left", t, (_e, cx) => this.show("limits", cx), { tooltip: "Back to the limits", size: 14 })))
@@ -477,10 +548,11 @@ export default class UsageLimits extends View {
 
   renderControl(c, t) {
     const account = PROVIDERS.find((p) => p.id === this.control?.providerId)?.name;
+    const who = this.codex() ? "The Codex session in the focused terminal" : `The Claude session in the focused terminal${account ? ` · ${account} account` : ""}`;
     const dot = (n) => div().id(`ul-sep-${n}`).size(3).rounded(2).bg(t.dim).flex_none();
     return h_flex().id("ul-control").gap(3).items_center().flex_none()
       .child(div().id("ul-session-icon").h(20).pr(3).flex().items_center().flex_none()
-        .tooltip(`The Claude session in the focused terminal${account ? ` · ${account} account` : ""}`)
+        .tooltip(who)
         .child(svg(icon("square-terminal")).size(13).text_color(t.muted)))
       .child(this.menuButton("ul-model", c.model, c.modelColor ?? t.muted, () => this.modelMenu(t), t))
       .when(c.effort != null, (e) => e.child(dot(1)).child(this.menuButton("ul-effort", c.effort, t.muted, () => this.effortMenu(t), t)))
@@ -522,7 +594,12 @@ export default class UsageLimits extends View {
 
   // Why this menu can't type now (null: it can), from the session's agent status.
   why(kind) {
-    return blockedReason(agents().find((a) => a.address === this.control?.terminal)?.status, kind);
+    const status = agents().find((a) => a.address === this.control?.terminal)?.status;
+    return this.codex() ? codexBlockedReason(status, kind) : blockedReason(status, kind);
+  }
+
+  codex() {
+    return this.control?.providerId === CODEX;
   }
 
   // ---- the menus: cards like the limits panel, a title row, sections between lines ----
@@ -555,33 +632,35 @@ export default class UsageLimits extends View {
   }
 
   modelMenu(t) {
-    const c = this.control, why = this.why("switch");
-    const account = PROVIDERS.find((p) => p.id === c.providerId)?.name ?? "Claude";
+    const c = this.control, why = this.why("switch"), codex = this.codex();
+    const account = codex ? "Codex" : `${PROVIDERS.find((p) => p.id === c.providerId)?.name ?? "Claude"} account`;
     const models = (shared(KEY_MODELS) ?? {})[c.providerId]?.models ?? null;
     const { main, older } = modelMenu(models, c.status.modelId);
     // Each name in its family's colour, as on the bar and the Spaces cards; dim with the rest while
     // nothing can be picked.
     const name = (m) => div().flex_none().when(!why && modelColor(m.name) != null, (el) => el.text_color(modelColor(m.name))).child(m.name);
     const row = (m) => this.option(`m-${m.value}`, [name(m)], m.current,
-      (cx) => (m.current ? this.close(cx) : this.send(COMMANDS.model(m.value), cx, m.name, "switch")), t, { enabled: !why, extra: m.description });
+      (cx) => (m.current ? this.close(cx) : codex ? this.sendCodex(cx, "switch", m.name, codexEffortFor(models, m.name, c.status.effort))
+        : this.send(COMMANDS.model(m.value), cx, m.name, "switch")), t, { enabled: !why, extra: m.description });
     return this.menuCard("ul-model-menu", 340, t)
-      .child(this.menuTitle("ul-model-title", "Model", `${account} account`, t))
+      .child(this.menuTitle("ul-model-title", "Model", account, t))
       .child(this.menuSection("ul-model-current", t)
-        .when(!models, (e) => e.child(div().px(8).py(6).text_size(11).text_color(t.dim).child("Asking Claude which models it offers…")))
+        .when(!models, (e) => e.child(div().px(8).py(6).text_size(11).text_color(t.dim).child(codex ? "Reading Codex's model list…" : "Asking Claude which models it offers…")))
         .children(main.map(row)))
       .when(older.length > 0, (e) => e.child(this.menuSection("ul-model-older", t, true).child(menuHeading("Older", t)).children(older.map(row))))
-      .child(this.menuNote("ul-model-note", why ?? "Switching re-reads the conversation with the new model, from Claude's next response. Only this session changes: the default Claude saves for new sessions is put back.", t));
+      .child(this.menuNote("ul-model-note", why ?? (codex ? CODEX_NOTE : "Switching re-reads the conversation with the new model, from Claude's next response. Only this session changes: the default Claude saves for new sessions is put back."), t));
   }
 
   effortMenu(t) {
-    const c = this.control, why = this.why("switch");
+    const c = this.control, why = this.why("switch"), codex = this.codex();
     const models = (shared(KEY_MODELS) ?? {})[c.providerId]?.models ?? null;
     return this.menuCard("ul-effort-menu", 240, t)
       .child(this.menuTitle("ul-effort-title", "Effort", c.status.model, t))
       .child(this.menuSection("ul-effort-levels", t)
         .children(effortLevels(models, c.status.modelId, c.status.effort).map((e) => this.option(`e-${e.level}`, [e.level], e.current,
-          (cx) => (e.current ? this.close(cx) : this.send(COMMANDS.effort(e.level), cx, null, "switch")), t, { enabled: !why }))))
-      .child(this.menuNote("ul-effort-note", why ?? "From Claude's next request. Only this session changes: this model's default for new sessions stays as it was.", t));
+          (cx) => (e.current ? this.close(cx) : codex ? this.sendCodex(cx, "switch", c.status.model, e.level)
+            : this.send(COMMANDS.effort(e.level), cx, null, "switch")), t, { enabled: !why }))))
+      .child(this.menuNote("ul-effort-note", why ?? (codex ? CODEX_NOTE : "From Claude's next request. Only this session changes: this model's default for new sessions stays as it was."), t));
   }
 
   contextMenu(t) {
@@ -593,9 +672,12 @@ export default class UsageLimits extends View {
       .child(this.menuTitle("ul-context-title", "Context", size, t)
         .when(known, (e) => e.child(usageBar(SESSION_BAR_W, Math.min(1, st.context / 100), null, color, t)))
         .child(div().flex_none().text_size(12).text_color(color).child(known ? `${st.context}%` : "not known yet")))
-      .child(this.menuSection("ul-context-actions", t)
-        .child(this.choice("c-compact", "Compact", "Summarize the whole conversation (/compact)", (cx) => this.send(COMMANDS.compact(), cx, null, "compact"), t, !why))
-        .child(this.choice("c-keep", "Compact, keep the work", "Keep the goal, decisions, the problem and its fix; drop tool calls and dead ends", (cx) => this.send(COMMANDS.compactKeep(), cx, null, "compact"), t, !why)))
+      .child(this.codex()
+        ? this.menuSection("ul-context-actions", t)
+          .child(this.choice("c-compact", "Compact", "Summarize the whole conversation (/compact)", (cx) => this.sendCodex(cx, "compact"), t, !why))
+        : this.menuSection("ul-context-actions", t)
+          .child(this.choice("c-compact", "Compact", "Summarize the whole conversation (/compact)", (cx) => this.send(COMMANDS.compact(), cx, null, "compact"), t, !why))
+          .child(this.choice("c-keep", "Compact, keep the work", "Keep the goal, decisions, the problem and its fix; drop tool calls and dead ends", (cx) => this.send(COMMANDS.compactKeep(), cx, null, "compact"), t, !why)))
       .when(Boolean(why), (e) => e.child(this.menuNote("ul-context-note", why, t)));
   }
 

@@ -1,4 +1,4 @@
-// The first row of a Claude agent's card: its model, effort and context. Pure (no herdr import),
+// The first row of a Claude or Codex agent's card: its model, effort and context. Pure (no herdr import),
 // so node can test it.
 //
 // It reads what Claude Code gives the status line, which the user's status line keeps per session
@@ -47,13 +47,38 @@ export function contextLevel(percent) {
 const TONE = { ok: "green", warn: "yellow", hot: "red" };
 
 // One colour per model family, any version (the user's pick: mockup A, Fable in fuchsia). Fixed,
-// not the theme's: none is green, amber or red, which the cards already use for state.
-export const MODEL_COLORS = { fable: "#ff5cf0", opus: "#7aa2f7", sonnet: "#2ac3de", haiku: "#c0caf5" };
+// not the theme's: none is green, amber or red, which the cards already use for state. The colour
+// is how capable (and costly) the family is, whoever makes it (the user's rule, 2026-12-16), so
+// Codex's GPT families take the same four by Codex's own descriptions of them: Astra "most
+// capable" as Fable, Sol "go-to" as Opus, Terra "efficient" as Sonnet, Luna "fast and affordable"
+// as Haiku.
+export const MODEL_COLORS = {
+  fable: "#ff5cf0", opus: "#7aa2f7", sonnet: "#2ac3de", haiku: "#c0caf5",
+  astra: "#ff5cf0", sol: "#7aa2f7", terra: "#2ac3de", luna: "#c0caf5",
+};
 
-/** The colour of a model's family ("Fable 5.2" → fuchsia), or null for one of no known family. */
+/** The colour of a model's family ("Fable 5.2", "GPT-6.2-Sol"), or null for one of no known family. */
 export function modelColor(name) {
-  const family = /\b(fable|opus|sonnet|haiku)\b/i.exec(String(name ?? ""))?.[1];
+  const family = /\b(fable|opus|sonnet|haiku|astra|sol|terra|luna)\b/i.exec(String(name ?? ""))?.[1];
   return family ? MODEL_COLORS[family.toLowerCase()] : null;
+}
+
+/**
+ * A Codex session's { model, effort | null, context | null } from what Codex gave its status line,
+ * kept by the user's Codex status line per Codex process (~/.local/state/codex-statusline/<pid>.json:
+ * { pid, at, state }, state as Codex documents it: thread.model.display_name and reasoning_level,
+ * thread.usage.context.used_percentage, or used_tokens of context_window_size). Null without a model.
+ * A copy of mods/usage-limits' parseCodexStatus (lib/codex-session.js), kept in step by hand.
+ */
+export function parseCodexStatus(text) {
+  let s;
+  try { s = JSON.parse(text ?? ""); } catch { return null; }
+  const thread = s?.state?.thread, name = thread?.model?.display_name;
+  if (!name) return null;
+  const c = thread.usage?.context ?? {};
+  const pct = typeof c.used_percentage === "number" ? c.used_percentage
+    : c.used_tokens != null && c.context_window_size ? (100 * c.used_tokens) / c.context_window_size : null;
+  return { model: String(name), effort: thread.model.reasoning_level ?? null, context: pct == null ? null : Math.floor(pct) };
 }
 
 /** The model row: the model, its effort muted after it, and "ctx N%" on the right, the word

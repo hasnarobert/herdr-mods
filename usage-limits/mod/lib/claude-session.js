@@ -140,28 +140,37 @@ export function typistResult({ code, stdout, stderr } = {}) {
   return { ok: false, reason: "crash", message: words || `python3 exited with ${code}` };
 }
 
-/** The note for the typist's result ({ title, body, level }), or null when there is nothing to say. */
-export function typistNote(r) {
+/**
+ * The note for a typist's result ({ title, body, level }), or null when there is nothing to say.
+ * `agent` names the program in the words ("Claude", or "Codex" for helpers/codex-type.py's).
+ */
+export function typistNote(r, agent = "Claude") {
   if (!r.ok) {
     if (r.reason === "blocked") return { title: "Not typed", body: r.message, level: "warning" };
-    if (r.reason === "draft") return { title: "Clear Claude's prompt first", body: r.message || "There's text in its box and a prompt stashed already, so nothing was typed.", level: "warning" };
-    if (r.reason === "unknown") return { title: "Claude isn't at its prompt", body: r.message || "Close what's open in that session, then try again.", level: "warning" };
+    if (r.reason === "draft") return { title: `Clear ${agent}'s prompt first`, body: r.message || "There's text in its box and a prompt stashed already, so nothing was typed.", level: "warning" };
+    if (r.reason === "unknown") return { title: `${agent} isn't at its prompt`, body: r.message || "Close what's open in that session, then try again.", level: "warning" };
     if (r.reason === "gone") return { title: "That session is gone", body: r.message || "", level: "warning" };
     return { title: "Couldn't type into the session", body: r.message || "it failed", level: "error" };
   }
   if (r.defaults?.error) return { title: "Your saved default wasn't put back", body: `Claude saved this change as the default for new sessions, and putting yours back failed: ${r.defaults.error}`, level: "warning" };
-  if (!r.shown) return { title: "Typed, but Claude hasn't shown it yet", body: "Have a look at the session before trying again.", level: "info" };
+  if (r.saved) return { title: `${agent} saved this as its default`, body: `${agent} said the change is its default for new sessions now, not just this session's. Check its settings.`, level: "warning" };
+  if (!r.shown) return { title: `Typed, but ${agent} hasn't shown it yet`, body: "Have a look at the session before trying again.", level: "info" };
   return null;
 }
 
 // One colour per model family, any version: the Spaces cards' (herdr-spaces-navigation
 // cards/model.js, the user's pick: Fable fuchsia), so a model looks the same on the bar as on its
-// card. A mod can import only its own files, so this is a copy: change both together.
-export const MODEL_COLORS = { fable: "#ff5cf0", opus: "#7aa2f7", sonnet: "#2ac3de", haiku: "#c0caf5" };
+// card. The colour says how smart (and costly) a model is: GPT's tiers take the Claude family's
+// colour of the same rank, Astra as Fable down to Luna as Haiku. A mod can import only its own
+// files, so this is a copy: change both together.
+export const MODEL_COLORS = {
+  fable: "#ff5cf0", opus: "#7aa2f7", sonnet: "#2ac3de", haiku: "#c0caf5",
+  astra: "#ff5cf0", sol: "#7aa2f7", terra: "#2ac3de", luna: "#c0caf5",
+};
 
-/** The colour of a model's family ("Fable 5.2" → fuchsia), or null for one of no known family. */
+/** The colour of a model's family ("Fable 5.2", "GPT-6.3-Astra" → fuchsia), or null for one of no known family. */
 export function modelColor(name) {
-  const family = /\b(fable|opus|sonnet|haiku)\b/i.exec(String(name ?? ""))?.[1];
+  const family = /\b(fable|opus|sonnet|haiku|astra|sol|terra|luna)\b/i.exec(String(name ?? ""))?.[1];
   return family ? MODEL_COLORS[family.toLowerCase()] : null;
 }
 

@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { segmentView } from "../lib/view.js";
 import { PROVIDERS } from "../providers/index.js";
 const [claude, work] = PROVIDERS;
+// The two Claude accounts: these tests are about them (Codex's counts: codex-provider.test.js).
+const TWO = [claude, work];
 import { read } from "./_util.js";
 
 const NOW = Date.UTC(2026, 10, 4, 8, 0, 0) / 1000;
@@ -49,7 +51,7 @@ const STATES = () => ({
 });
 
 test("barModel: both providers, all windows, in registry order", () => {
-  const m = barModel(STATES(), PREFS, NOW);
+  const m = barModel(STATES(), PREFS, NOW, TWO);
   assert.equal(m.empty, false);
   assert.deepEqual(m.groups.map((g) => [g.providerId, g.name, g.icon, g.mark, g.dim]), [
     ["claude", "Personal", "icons/claude.svg", null, false],
@@ -59,7 +61,7 @@ test("barModel: both providers, all windows, in registry order", () => {
 });
 
 test("barModel: hidden provider and hidden window are dropped", () => {
-  const m = barModel(STATES(), { hidden: ["claude-<work>"], hiddenWindows: ["claude:session"] }, NOW);
+  const m = barModel(STATES(), { hidden: ["claude-<work>"], hiddenWindows: ["claude:session"] }, NOW, TWO);
   assert.deepEqual(m.groups.map((g) => g.providerId), ["claude"]);
   assert.deepEqual(m.groups[0].segments.map((s) => s.id), ["weekly_all", "weekly_scoped:Fable"]);
 });
@@ -67,14 +69,14 @@ test("barModel: hidden provider and hidden window are dropped", () => {
 test("barModel: failing provider keeps last good reading, dimmed, with '!'", () => {
   const s = STATES();
   s.claude.report = { status: "error", message: "offline", plan: null, observedAt: NOW, source: "claude CLI", windows: [] };
-  const g = barModel(s, PREFS, NOW).groups[0];
+  const g = barModel(s, PREFS, NOW, TWO).groups[0];
   assert.deepEqual([g.mark, g.dim, g.segments.length], ["!", true, 3]);
 });
 
 test("barModel: failing provider with no last reading → '!' and no segments", () => {
   const s = STATES();
   s["claude-<work>"] = { report: { status: "error", message: "x", plan: null, observedAt: NOW, source: "s", windows: [] }, lastGood: null, installed: true };
-  const g = barModel(s, PREFS, NOW).groups[1];
+  const g = barModel(s, PREFS, NOW, TWO).groups[1];
   assert.deepEqual([g.mark, g.segments.length], ["!", 0]);
 });
 
@@ -82,23 +84,23 @@ test("barModel: not installed → absent; loading → '…'", () => {
   const s = STATES();
   s["claude-<work>"] = { report: null, lastGood: null, installed: false };
   s.claude = { report: null, lastGood: null, installed: null };
-  const m = barModel(s, PREFS, NOW);
+  const m = barModel(s, PREFS, NOW, TWO);
   assert.deepEqual(m.groups.map((g) => [g.providerId, g.mark, g.segments.length]), [["claude", "…", 0]]);
 });
 
 test("barModel: reading older than 15 min is dimmed", () => {
   const s = STATES();
   s["claude-<work>"].report = { ...s["claude-<work>"].report, observedAt: NOW - 901 };
-  assert.equal(barModel(s, PREFS, NOW).groups[1].dim, true);
+  assert.equal(barModel(s, PREFS, NOW, TWO).groups[1].dim, true);
 });
 
 test("barModel: everything hidden → empty", () => {
-  assert.equal(barModel(STATES(), { hidden: ["claude", "claude-<work>"], hiddenWindows: [] }, NOW).empty, true);
-  assert.equal(barModel({}, PREFS, NOW).empty, false, "unknown state = loading groups");
+  assert.equal(barModel(STATES(), { hidden: ["claude", "claude-<work>"], hiddenWindows: [] }, NOW, TWO).empty, true);
+  assert.equal(barModel({}, PREFS, NOW, TWO).empty, false, "unknown state = loading groups");
 });
 
 test("chooseDensity: full at 700px, no bars at 500px, no labels at 320px, percents only at 140px", () => {
-  const m = barModel(STATES(), PREFS, NOW);
+  const m = barModel(STATES(), PREFS, NOW, TWO);
   assert.equal(chooseDensity(m, 700), 0);
   assert.equal(chooseDensity(m, 500), 1);
   assert.equal(chooseDensity(m, 320), 2);
@@ -106,7 +108,7 @@ test("chooseDensity: full at 700px, no bars at 500px, no labels at 320px, percen
 });
 
 test("chooseDensity: the accounts' names take room on the bar", () => {
-  const m = barModel(STATES(), PREFS, NOW);
+  const m = barModel(STATES(), PREFS, NOW, TWO);
   const unnamed = { ...m, groups: m.groups.map((g) => ({ ...g, name: "" })) };
   assert.equal(chooseDensity(unnamed, 600), 0);
   assert.equal(chooseDensity(m, 600), 1);
@@ -115,7 +117,7 @@ test("chooseDensity: the accounts' names take room on the bar", () => {
 // ---- reset time always on ----
 
 test("chooseDensity: with bars off it never picks the bars, and still narrows", () => {
-  const m = barModel(STATES(), PREFS, NOW);
+  const m = barModel(STATES(), PREFS, NOW, TWO);
   assert.equal(chooseDensity(m, 700, false), 1);
   assert.equal(chooseDensity(m, 140, false), chooseDensity(m, 140));
 });
@@ -140,13 +142,13 @@ test("showResetTime: no reset known, or already passed, adds no time", () => {
 });
 
 test("barModel: applies showResetTime from prefs", () => {
-  const texts = (prefs) => barModel(STATES(), prefs, NOW).groups[0].segments.map((s) => s.text);
+  const texts = (prefs) => barModel(STATES(), prefs, NOW, TWO).groups[0].segments.map((s) => s.text);
   assert.ok(texts({ ...PREFS, showResetTime: true }).every((t) => t.includes(" · ")));
   assert.ok(!texts(PREFS).some((t) => t.includes(" · ")));
 });
 
 test("chooseDensity: times of calm windows go last, so providers still fit", () => {
-  const on = barModel(STATES(), { ...PREFS, showResetTime: true }, NOW);
+  const on = barModel(STATES(), { ...PREFS, showResetTime: true }, NOW, TWO);
   assert.equal(chooseDensity(on, 2000), 0);
   assert.equal(chooseDensity(on, 300), 3);
 });
@@ -156,7 +158,7 @@ test("chooseDensity: times of calm windows go last, so providers still fit", () 
 test("cardModel: a provider's plan, age and one row per window", () => {
   const s = STATES();
   s.claude.report = { ...s.claude.report, observedAt: NOW - 60 };
-  const g = cardModel(s, NOW).groups[0];
+  const g = cardModel(s, NOW, TWO).groups[0];
   assert.deepEqual([g.providerId, g.name, g.plan, g.status, g.failed, g.dim], ["claude", "Personal", "Max", "updated just now", false, false]);
   assert.deepEqual(g.rows.map((r) => r.long), ["5-hour", "Weekly", "Weekly · Fable"]);
 });
@@ -203,38 +205,38 @@ test("cardModel: a passed reset shows '—', never a number", () => {
 test("cardModel: not installed providers are left out", () => {
   const s = STATES();
   s["claude-<work>"] = { report: null, lastGood: null, installed: false };
-  assert.deepEqual(cardModel(s, NOW).groups.map((g) => g.providerId), ["claude"]);
+  assert.deepEqual(cardModel(s, NOW, TWO).groups.map((g) => g.providerId), ["claude"]);
 });
 
 test("cardModel: nothing installed means no limits to show", () => {
   const gone = { report: null, lastGood: null, installed: false };
-  assert.equal(cardModel({ claude: gone, "claude-<work>": gone }, NOW).empty, true);
+  assert.equal(cardModel({ claude: gone, "claude-<work>": gone }, NOW, TWO).empty, true);
 });
 
 test("cardModel: a failing provider says why and keeps its last reading, dimmed, with its age", () => {
   const s = STATES();
   s.claude.lastGood = { ...s.claude.lastGood, observedAt: NOW - 1200 };
   s.claude.report = { status: "error", message: "Not logged in", plan: null, observedAt: NOW, source: "claude CLI", windows: [] };
-  const g = cardModel(s, NOW).groups[0];
+  const g = cardModel(s, NOW, TWO).groups[0];
   assert.deepEqual([g.status, g.failed, g.dim, g.age, g.rows.length], ["Not logged in", true, true, "Last reading 20 min ago", 3]);
 });
 
 test("cardModel: a failing provider with no last reading has no rows", () => {
   const s = STATES();
   s.claude = { report: { status: "error", message: "offline", plan: null, observedAt: NOW, source: "x", windows: [] }, lastGood: null, installed: true };
-  const g = cardModel(s, NOW).groups[0];
+  const g = cardModel(s, NOW, TWO).groups[0];
   assert.deepEqual([g.status, g.failed, g.age, g.rows.length], ["offline", true, null, 0]);
 });
 
 test("cardModel: a provider still loading says so", () => {
-  const g = cardModel({}, NOW).groups[0];
+  const g = cardModel({}, NOW, TWO).groups[0];
   assert.deepEqual([g.status, g.failed, g.rows.length], ["loading…", false, 0]);
 });
 
 test("cardModel: a reading older than 15 min is dimmed", () => {
   const s = STATES();
   s["claude-<work>"].report = { ...s["claude-<work>"].report, observedAt: NOW - 901 };
-  const g = cardModel(s, NOW).groups[1];
+  const g = cardModel(s, NOW, TWO).groups[1];
   assert.equal(g.dim, true);
   assert.equal(g.status, "updated 15 min ago");
 });

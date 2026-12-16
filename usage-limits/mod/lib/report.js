@@ -1,6 +1,7 @@
 // Shapes shared by every provider.
 //
 // Window: { id, short, long, percent (0–100), resetsAt (epoch s | null), durationSec (s | null) }
+//   or a count (Codex's tokens): percent null, { count, text, level, detail }: no bar, no reset.
 // Report: { status: "ok" | "unavailable" | "error", message, plan, observedAt (epoch s), source, windows }
 
 export function makeWindow({ id, short, long, percent, resetsAt = null, durationSec = null }) {
@@ -12,6 +13,11 @@ export function makeWindow({ id, short, long, percent, resetsAt = null, duration
     resetsAt: resetsAt == null ? null : Math.floor(Number(resetsAt)),
     durationSec,
   };
+}
+
+/** A count to show as it is (no limit, so no bar): `text` on the bar, `detail` under it in the panel. */
+export function countWindow({ id, short, long, count, text, level = "ok", detail = "" }) {
+  return { id, short, long: long ?? short, percent: null, count, text, level, detail, resetsAt: null, durationSec: null };
 }
 
 export function okReport(source, now, windows, plan = null, observedAt = now) {

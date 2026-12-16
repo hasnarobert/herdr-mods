@@ -32,7 +32,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, closeOverlay, props, exec, hc, theme, shared, setShared, watchFolder, window, layout, pickFolder, home, nextCommand, terminals } from "herdr";
 import { localId, place, placesOf, repoPlace, collects, folderOf, lastPart, nextStop, nextTab, programsByTab, tabName } from "./logic.js";
-import { CardData, statusDir } from "./cards/data.js";
+import { CardData, statusDir, codexDir } from "./cards/data.js";
 import { cardModel, cardTargets } from "./cards/card.js";
 import { agentCard } from "./cards/view.js";
 
@@ -194,6 +194,15 @@ export default class Spaces extends View {
         let paths;
         try { paths = await watchFolder(statusDir()); } catch { return; } // no watching: the 3 s / 20 s looks still follow it
         try { this.cards.statusWrote(cx, paths); this.cards.tick(cx, this.targets()); } catch (e) { console.log(`${MOD}: status lines: ${e?.message ?? e}`); }
+      }
+    });
+    // Codex cards the same way, from the user's Codex status line (cards/data.js codexWrote).
+    cx.spawn(async (cx) => {
+      await exec("mkdir", ["-p", codexDir()]).catch(() => null);
+      for (;;) {
+        let paths;
+        try { paths = await watchFolder(codexDir()); } catch { return; }
+        try { this.cards.codexWrote(cx, paths); } catch (e) { console.log(`${MOD}: codex status lines: ${e?.message ?? e}`); }
       }
     });
     this.refreshMachines(cx);

@@ -5,10 +5,11 @@ import { NOW, read, claudeReply } from "./_util.js";
 
 const [claude] = PROVIDERS;
 
-test("two Claude accounts, personal then work, each with its own config folder, and no Codex", () => {
-  assert.deepEqual(PROVIDERS.map((p) => [p.id, p.name, p.configDir, p.icon, p.helper]), [
-    ["claude", "Personal", ".claude", "icons/claude.svg", "helpers/claude-usage.sh"],
-    ["claude-<work>", "Work", ".claude-<work>", "icons/claude.svg", "helpers/claude-usage.sh"],
+test("two Claude accounts, personal then work, each with its own config folder, then Codex", () => {
+  assert.deepEqual(PROVIDERS.map((p) => [p.id, p.name, p.configDir, p.icon, p.helper, p.agent]), [
+    ["claude", "Personal", ".claude", "icons/claude.svg", "helpers/claude-usage.sh", "claude"],
+    ["claude-<work>", "Work", ".claude-<work>", "icons/claude.svg", "helpers/claude-usage.sh", "claude"],
+    ["codex", "Codex", ".codex", "icons/codex.svg", "helpers/codex-usage.py", "codex"],
   ]);
 });
 

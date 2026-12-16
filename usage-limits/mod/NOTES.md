@@ -1,10 +1,11 @@
-# Usage limits (both Claude profiles)
+# Usage limits (both Claude profiles and Codex)
 
 Your Claude Code subscription limits in the status bar, for both accounts: the 5-hour window, the
 weekly one and the per-model weekly ones (Fable), each with a bar, a tick for how much of the
 window's time has passed, and the percent used (green, amber from 70%, red from 90%, with the time
-to reset from amber on). Hover the limits for a panel with every window, its reset time and the
-session in the focused terminal; its options button chooses what the bar shows.
+to reset from amber on). Then Codex's tokens, today and this week. Hover the limits for a panel
+with every window, its reset time and the session in the focused terminal; its options button
+chooses what the bar shows.
 
 From [nozikov/herdr-usage-limits](https://github.com/nozikov/herdr-usage-limits) (MIT, see
 `LICENSE`), commit `048dbe9` (2026-11-05), installed 2026-11-07. The approach for Claude's
@@ -117,14 +118,94 @@ Checked live on a throwaway session (started outside Herdr's spaces, then remove
 change, the model switch with its question, a compaction, and the defaults put back after each
 switch.
 
+## The focused Codex session (2026-12-16)
+
+The same control for a Codex session, added when the user started using Codex: model, effort and
+ctx, each a menu (`lib/codex-session.js`, `helpers/codex-type.py`). The model wears its tier's
+colour, by the user's rule that the colour says how capable (and costly) a model is, whoever makes
+it: Astra fuchsia (as Fable), Sol blue (as Opus), Terra cyan (as Sonnet), Luna pale grey-blue (as
+Haiku), from Codex's own descriptions of them ("most capable", "go-to", "efficient", "fast and
+affordable"). Anything else (GPT-Reserve, Codex Auto Review) stays muted.
+
+**Where the numbers come from.** Codex (0.175) has no status-line command. It has a status-line
+*provider*: an MCP server it asks every second for the footer, sending the session's state
+(`[features] tui_extensions_statusline = true`, `[tui] status_line_provider = { server, tool }` in
+`~/.codex/config.toml`). The user's provider got a step that keeps that state as
+`~/.local/state/codex-statusline/<Codex pid>.json` (`{ pid, at, state }`, written only when it
+changes; files of Codex processes that ended are dropped once per start). `state.thread` has the
+model (`display_name`, the slug as `id`, `reasoning_level`) and `usage.context` (`used_percentage`,
+`used_tokens` of `context_window_size`). The bar maps the focused terminal to its foreground pid
+(`hc get`) and reads that pid's file; a file appearing for a new pid is looked at at once
+(`watchFolder`), as for Claude. A Codex started before its provider had this step writes no file,
+so the bar shows nothing for it until it is restarted. The Spaces cards read the same files
+(`herdr-spaces-navigation/`).
+
+**The menus.**
+
+- **Model:** Codex's own list, `~/.codex/models_cache.json` (what Codex keeps of the models its
+  account offers), in its order, hidden ones left out, "Previous generation" and "Legacy" ones under
+  "Older". Read like the Claude lists: kept an hour, re-read when a menu opens on a list over 30 s
+  old. No program is started for it.
+- **Effort:** the levels the model in use offers (`supported_reasoning_levels`), Max and Ultra
+  included. A model switch keeps the session's effort when the new model offers it, else takes that
+  model's default.
+- **Context:** only "Compact" (`/compact`). Codex's compaction takes no prompt.
+
+**How it types** (`helpers/codex-type.py`, the Claude typist's viewer and socket code imported from
+`type-into.py`): through Codex's own `/model` picker, because the picker can apply a choice to
+this session only. Its `s` key ("s session") does that; Enter on an effort row saves it as Codex's
+default in `~/.codex/config.toml`. The typist never presses Enter on an effort row.
+
+1. Type `/model` (once the popup offers it), Enter: "Select Model and Effort".
+2. Move to the model one row at a time, checking that the highlight moved each time. The list wraps
+   and shows 8 rows (an `↓` line when more are below); a model not in the list is refused. Enter,
+   only while the hint says "enter select".
+3. "Select Reasoning Level for <Name>", for the model picked: move to the effort, or to
+   "More reasoning…" then Enter for "Advanced Reasoning" (Max, Ultra).
+4. Press `s`, only when the hint offers "s session". Done when the picker has closed and Codex
+   prints a new "• Model changed to <slug> <effort> for this session only". A line without
+   "for this session only" means Codex saved it as the default: a warning says so.
+
+Anything unexpected backs out: Esc only while a picker is on screen (Esc on an empty prompt starts
+"edit previous message"), then the typed command is taken back with Backspace. Nothing is typed
+while Codex works (it refuses `/model` and `/compact` then: "disabled while a task is in progress"),
+while it asks you something, or over a draft in its prompt; the menus grey their rows from Herdr's
+agent status and say why. The prompt line starts with `›`, or `»` in Ultra.
+
+Checked live on a throwaway Codex (0.175.0, a hidden terminal in a scratch folder, then removed):
+GPT-6.3-Astra Extra high, Ultra and Medium; GPT-5.6-Luna Max (scrolling, then the advanced page);
+GPT-6.1 Terra Low; GPT-6.2-Sol High; each "for this session only", about 230 ms, the status file
+following each; a compaction (76 ms); an unlisted model and a draft refused, nothing left on screen;
+`~/.codex/config.toml` unchanged after every run.
+
+## Codex's tokens (right of the Claude limits, 2026-12-16)
+
+The Codex account here is a usage-based business workspace: Codex reports no 5-hour or weekly
+windows for it (`rate_limits` empty), so the bar shows its tokens, the user's choice:
+`Codex  today 320k  wk 2.8M`. Each is new input plus output, cached input left out: today from
+local midnight, wk over the last 7 days. No bar; the number turns red when Codex reports its
+spending cap reached (`spend_control_reached`, or a `rate_limit_reached_type`). If Codex ever
+reports windows (`primary`/`secondary` with `used_percent`), those show as bars like Claude's
+instead (`providers/codex.js`). The panel's Codex group has the plan as its pill ("Business") and
+Today and 7 days rows with the breakdown: new input, cached, output, responses.
+
+Read every 5 minutes with the Claude accounts, by `python3 -I helpers/codex-usage.py ~/.codex`:
+it walks `sessions/` and `archived_sessions/` for `rollout-*.jsonl` files changed this week, adds
+up their `token_usage_record` lines (one per response, counted once by its id), and keeps the last
+`rate_limits` Codex logged. It opens nothing else: no `auth.json`, no config (a test checks with a
+Python audit hook). On this machine's logs it takes 0.03 s. Only this machine's Codex sessions
+count: other computers and Codex on the web don't.
+
 ## What differs from upstream
 
-- **Both Claude profiles, no Codex.** Upstream shows one Claude account and Codex. Here the
-  providers are two Claude accounts (`providers/index.js`): **Personal** (`~/.claude`) and
+- **Both Claude profiles, then Codex.** Upstream shows one Claude account and Codex. Here the
+  providers are two Claude accounts and Codex (`providers/index.js`): **Personal** (`~/.claude`) and
   **Work** (`~/.claude-<work>`, <Work>). Each is read by starting the claude CLI with that
   profile as `CLAUDE_CONFIG_DIR` (`helpers/claude-usage.sh <profile folder>`), so each account
-  answers for itself: Personal is on Max, Work on Team. Codex's provider, helper, session reading
-  (and so `lsof`) and tests are gone; nothing starts `codex`.
+  answers for itself: Personal is on Max, Work on Team. Upstream's Codex provider, helper,
+  session reading (and so `lsof`) and tests were taken out on 2026-11-07, when the user didn't use
+  Codex. Codex came back on 2026-12-16 written anew (above): its tokens from its session logs, its
+  session from its status-line provider; nothing starts `codex`.
 - **Only the profile's own settings.** The helper adds `--setting-sources user`, as `claude-<work>`
   does in `$HOME`, so the personal settings never load into the work account's run. It still runs
   with `--safe-mode` (no hooks, MCP servers, plugins) and `--no-session-persistence`.
@@ -149,13 +230,11 @@ switch.
 ## Wiring
 
 - `layouts/main-navigation.json`: the 28 px `status` block became the row `status-row`, not
-  resizable: `usage-limits` (weight 1, min 130: the session control, then the limits, from the
-  left, over the rest of the row) and `status` (`mods/status-bar` with `part: "info",
-  align: "end"`, 260 px: This computer and the branch, against the right; no agents count). Since
-  2026-11-11 there is no palette-hint block (`status-hint`, 150 px) and `status` is no longer a
-  quarter of the row, so the limits have room for their bars. `mods/status-bar` is a clone of Herdr's
-  `workspace-status` (0.1.13) that can draw either part, or the whole bar without a part. To go
-  back, put the old block back:
+  resizable, with `usage-limits` alone in it (weight 1, min 130: the session control, then the
+  limits, over the whole row). Until 2026-12-16 the row also had `status` (`mods/status-bar`, 260 px:
+  "This computer" and the branch, against the right); the user never used it and Codex's tokens
+  needed the room, so the block and the `status-bar` mod were removed (still in this repo's history).
+  To go back to Herdr's own bar, put the old block back:
   `{ "id": "status", "type": "block", "content": { "mod": "workspace-status" }, "size": { "px": 28 } }`.
 - State in `shared.json`: `usage-limits.state` (last readings), `usage-limits.prefs` (what the bar
   shows), `usage-limits.refresh`, `usage-limits.models` (each account's models, for the menu).
@@ -183,6 +262,12 @@ switch.
   If an update changes it, the account shows `!` and its error instead of numbers.
 - Herdr starts programs with your login environment: `claude` must be on that PATH (it is, through
   mise). `HERDR_USAGE_CLAUDE_BIN` overrides it.
+- Codex: every 5 minutes `python3 -I helpers/codex-usage.py ~/.codex` (the session logs, above);
+  `~/.codex/models_cache.json` read hourly and when a menu opens; the status files in
+  `~/.local/state/codex-statusline/` read as they change; on a click `python3 -I
+  helpers/codex-type.py --terminal <t> --kind switch|compact [--model <name> --effort <level>]`,
+  which prints one JSON line (`ok`, `shown`, `saved`, or a `reason`: gone, blocked, unknown, draft,
+  attach, core). Never `codex` itself, and never `~/.codex/auth.json`.
 
 ## Tests
 
@@ -190,9 +275,12 @@ switch.
 
 | File | Covers |
 |---|---|
-| `main.test.js` | The mod as Herdr runs it, Herdr's modules stood in for (`test/harness/`): each profile read with its own folder, no Codex, the names on the bar, the bar and panel looks, the session's profile, the options rows, icons, `ui.js` matching the Review panel's, and the session control: its place, its three menus, what the typist is run with (terminal, text, kind, the model to confirm, the profile's settings), its answers as notes, following the status line, a new session or a `/clear` showing at its first status line write (also before Herdr reports the agent, and while a look is under way), known sessions' writes costing no look, the model list asked again on opening a menu (over 30 s old) and hourly. |
+| `main.test.js` | The mod as Herdr runs it, Herdr's modules stood in for (`test/harness/`): each profile read with its own folder, Codex's tokens (its helper run isolated, the bar's plain numbers, red at the cap, the panel rows, the settings), the Codex session control (found by its status file or Herdr's agent, its menus from `models_cache.json`, what its typist is run with, its refusals as notes), the names on the bar, the bar and panel looks, the session's profile, the options rows, icons, `ui.js` matching the Review panel's, and the session control: its place, its three menus, what the typist is run with (terminal, text, kind, the model to confirm, the profile's settings), its answers as notes, following the status line, a new session or a `/clear` showing at its first status line write (also before Herdr reports the agent, and while a look is under way), known sessions' writes costing no look, the model list asked again on opening a menu (over 30 s old) and hourly. |
 | `helpers.test.js` | The helpers with a fake claude CLI: the profile folder and settings it is started with, the models request, timeouts, no leftover process; session numbers, found in either profile; `save-status.sh`, and that the real status line calls it in both profiles. |
 | `claude-session.test.js` | The session control's logic: the saved status, each account's models, the menus, when nothing can be typed, the typist's arguments, its answer and the note for it, the agreed compaction prompt word for word. |
 | `type-into.test.js` | `helpers/type-into.py` itself, against a fake herdr-core socket and a fake `hc attach` (`test/harness/fake-core.js`, `fake-hc/`): the prompt box on real screens (empty, suggestion, draft, stashed, the trust question), the Switch-model question, the echo; typing into an empty box, over a suggestion, over a draft (stashed first), refusing with a stash, no box, a question pending, a compaction while working; the question answered for the right model only; the saved defaults put back (model, effort, a second write, nothing written, other settings kept); a gone terminal, no core, hc failing. Needs python3. |
-| `claude.test.js` | The two accounts and the parser on recorded replies (Max, Team, legacy, errors). |
+| `claude.test.js` | The two accounts (then Codex) and the parser on recorded replies (Max, Team, legacy, errors). |
+| `codex-type.test.js` | `helpers/codex-type.py` against a stand-in Codex (`test/harness/fake-codex.js`, its pages drawn as the real ones in `test/fixtures/screen-codex-*.txt`): the picker read from real screens, the exact keys of each switch (one row at a time, wrapping, scrolling, the advanced page, back from Ultra), `s` never Enter, "for this session only"; refusing a draft, an open picker, a working or asking Codex, not Codex, an unlisted model, an effort not offered, no "s session"; Esc only on a picker; compaction; a gone terminal, no core. Needs python3. |
+| `codex-usage.test.js` | `helpers/codex-usage.py` on made-up session logs: today and the last 7 days, one count per response however many logs repeat it, logs older than a week not read, the last rate limits, no logs or no Codex at all, junk lines, and that only session logs are opened (never `auth.json`). |
+| `codex-provider.test.js`, `codex-session.test.js` | Codex's report (tokens, the cap, windows if it ever has them, the plan's name), the bar's count segments and widths, the status file, its pid, the model list, the effort kept across a switch, the typist's arguments. |
 | `view.test.js`, `session.test.js`, `prefs.test.js`, `state.test.js`, `format.test.js` | The bar and panel models, session numbers, choices, state and formatting. |

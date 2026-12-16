@@ -44,12 +44,67 @@ test("each account is read with its own Claude config folder, personal first", a
   assert.deepEqual(asks.map((e) => [e.program, e.args.slice(1)]), [["sh", [PERSONAL]], ["sh", [WORK]]]);
 });
 
-test("Codex is gone: nothing asks it, and the settings don't offer it", async () => {
-  const h = harness({ answer: answers() });
+// Codex's token use, as helpers/codex-usage.py sums it from Codex's session logs.
+const CODEX_USAGE = `${HOME}/.config/herdr-app/mods/usage-limits/helpers/codex-usage.py`;
+const CODEX_HOME = `${HOME}/.codex`;
+const codexUsage = (limits = {}) => JSON.stringify({
+  today: { input: 1600000, cached: 1200000, output: 65000, responses: 30 },
+  week: { input: 9000000, cached: 6500000, output: 300000, responses: 140 },
+  since: { today: 0, week: 0 },
+  limits: { limit_id: "codex", primary: null, secondary: null, spend_control_reached: null, plan_type: "self_serve_business_usage_based", rate_limit_reached_type: null, ...limits },
+  limitsAt: Math.floor(Date.now() / 1000) - 60,
+});
+const withCodex = (reply = codexUsage()) => answers({ [`python3 -I ${CODEX_USAGE} ${CODEX_HOME}`]: { code: 0, stdout: reply } });
+
+test("Codex is read from its own session logs, by its helper with Python isolated: no Codex program, no request", async () => {
+  const h = harness({ answer: withCodex() });
+  await h.start();
+  assert.deepEqual(h.state.execs.filter((e) => e.args.includes(CODEX_USAGE)).map((e) => [e.program, e.args]), [["python3", ["-I", CODEX_USAGE, CODEX_HOME]]]);
+  assert.equal(h.state.execs.some((e) => e.program === "codex"), false);
+});
+
+test("the bar shows Codex's tokens today and over 7 days after the two accounts, plain numbers with no bars", async () => {
+  const h = harness({ answer: withCodex() });
+  await h.start();
+  assert.equal(text(h.byId("ul-codex")), "Codex today 465k wk 2.8M");
+  const root = h.byId("root");
+  const at = (id) => root.children.findIndex((c) => walk(c).some((n) => n.id === id));
+  const groups = walk(h.byId("ul-content")).filter((n) => /^ul-(claude|claude-<work>|codex)$/.test(n.id ?? "")).map((n) => n.id);
+  assert.deepEqual(groups, ["ul-claude", "ul-claude-<work>", "ul-codex"]);
+  assert.ok(at("ul-codex") >= 0);
+  assert.equal(walk(h.byId("ul-codex")).some((n) => n.calls.h?.[0] === 4 && n.calls.rounded?.[0] === 2), false, "no usage bar");
+  const number = walk(h.byId("ul-codex")).find((n) => n.children.includes("465k"));
+  assert.deepEqual(number.calls.text_color, [THEME.foreground], "a count isn't a limit: not green");
+});
+
+test("Codex's spending cap reached: its numbers turn red", async () => {
+  const h = harness({ answer: withCodex(codexUsage({ spend_control_reached: true })) });
+  await h.start();
+  const number = walk(h.byId("ul-codex")).find((n) => n.children.includes("465k"));
+  assert.deepEqual(number.calls.text_color, [THEME.ansi1]);
+});
+
+test("the panel shows Codex's counts with what they're made of, and no bars", async () => {
+  const h = harness({ answer: withCodex() });
+  await h.start();
+  const group = text(walk(h.card()).find((n) => n.id === "ul-group-codex"));
+  assert.match(group, /^Codex Business /);
+  assert.match(group, /Today 465k\s+400k new input · 1\.2M cached · 65k output · 30 responses/);
+  assert.match(group, /7 days 2\.8M/);
+  const row = walk(h.card()).find((n) => n.id === "ul-row-codex-today");
+  assert.equal(walk(row).some((n) => n.calls.h?.[0] === 4 && n.calls.rounded?.[0] === 2), false, "no usage bar");
+});
+
+test("the settings offer Codex and its two counts; without Codex there, they say so", async () => {
+  const h = harness({ answer: withCodex() });
   await h.start();
   await h.click("ul-settings");
-  assert.equal(h.state.execs.some((e) => e.args.some((a) => /codex/i.test(a))), false);
-  assert.doesNotMatch(text(h.card()), /codex/i);
+  assert.match(text(h.card()), /Codex.*Today.*7 days/);
+  const none = harness({ answer: answers() });
+  await none.start();
+  await none.click("ul-settings");
+  assert.match(text(none.byId("p-codex")), /no Codex here/);
+  assert.match(text(none.byId("p-claude")), /^Personal$/);
 });
 
 test("the bar names each account, personal then work", async () => {
@@ -591,4 +646,164 @@ test("the model and effort menus say only this session changes: the saved defaul
   assert.match(text(h.byId("ul-model-note")), /default Claude saves for new sessions is put back/);
   await h.open("ul-effort");
   assert.match(text(h.byId("ul-effort-note")), /default for new sessions stays as it was/);
+});
+
+// ---- the focused Codex session: the same control, Codex's own data and typist ----
+
+const CODEX_TYPIST = `${HOME}/.config/herdr-app/mods/usage-limits/helpers/codex-type.py`;
+const CODEX_STATUS = (pid) => `${HOME}/.local/state/codex-statusline/${pid}.json`;
+const CODEX_MODELS = `${HOME}/.codex/models_cache.json`;
+const codexFixture = (name) => readFileSync(join(MOD, "test", "fixtures", name), "utf8");
+// What Codex's status-line provider saved for a Codex process (fixtures/codex-status.json, changed).
+function codexStatus({ model = "GPT-6.2-Sol", id = "gpt-6.2-sol", effort = "high", pct = 4.8 } = {}) {
+  const s = JSON.parse(codexFixture("codex-status.json"));
+  Object.assign(s.state.thread.model, { display_name: model, id, reasoning_level: effort });
+  s.state.thread.usage.context.used_percentage = pct;
+  return JSON.stringify(s);
+}
+
+// The focused terminal (t9) runs Codex (pid 5151) on GPT-6.2-Sol, high, 4%.
+function codex({ agent = "idle", watch = false, effort = "high" } = {}) {
+  const base = answers();
+  let h = null;
+  const answer = (program, args) => {
+    if (program === "hc" && args[0] === "get" && args[1] === "t9") {
+      return { code: 0, stdout: JSON.stringify(h?.state.hcGet?.t9 ?? { status: { app: "codex" }, foreground: { pid: 5151 }, cwd: "/home/me/acme/orchard" }) };
+    }
+    if (program === "sh" && args[0] === REQUEST && args[2] === "initialize") return { code: 0, stdout: MODELS_REPLY };
+    if (program === "python3" && args[1] === CODEX_TYPIST) return h?.state.typistRan ?? { code: 0, stdout: `${JSON.stringify(h?.state.typist ?? { ok: true, shown: true, saved: false })}\n` };
+    return base(program, args);
+  };
+  const files = { [CODEX_STATUS(5151)]: codexStatus({ effort }), [CODEX_MODELS]: codexFixture("codex-models-cache.json") };
+  h = harness({ answer, terminal: "t9", files, agents: [{ address: "t9", status: agent, app: "codex" }], watch });
+  return h;
+}
+const codexRuns = (h) => h.state.execs.filter((e) => e.program === "python3" && e.args[1] === CODEX_TYPIST).map((e) => e.args);
+
+test("a Codex session's model, effort and context sit on the bar like a Claude session's, the model in its tier's colour", async () => {
+  const h = codex();
+  await h.start();
+  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol high ctx 4%");
+  assert.deepEqual(h.byId("ul-model-face").calls.text_color, ["#7aa2f7"], "Sol: blue, the second tier");
+  assert.match(h.byId("ul-session-icon").calls.tooltip[0], /^The Codex session in the focused terminal$/);
+});
+
+test("Codex's models come from its own list (models_cache.json): no program is started for them", async () => {
+  const h = codex();
+  await h.start();
+  await h.open("ul-model");
+  await h.open("ul-effort");
+  const asked = h.state.execs.filter((e) => e.program === "codex" || e.args.some((a) => /codex/i.test(a)));
+  assert.deepEqual(asked.map((e) => e.program).sort(), ["mkdir", "python3"],
+    "only the folder Codex's state is watched in, and the usage helper (no program for the models)");
+  assert.ok(asked.find((e) => e.program === "python3").args.includes(CODEX_USAGE));
+});
+
+test("the Codex model menu: its models, older ones apart, the one in use checked; picking one runs the Codex typist", async () => {
+  const h = codex();
+  await h.start();
+  await h.open("ul-model");
+  const menu = text(h.byId("ul-model-menu"));
+  assert.match(menu, /^Model Codex /);
+  assert.match(menu, /GPT-6\.3-Astra.*GPT-6\.2-Sol.*GPT-6\.1 Terra.*GPT-6-Luna.*Older.*GPT-6\.2-Astra.*GPT-5\.6-Luna/);
+  assert.ok(walk(h.byId("m-gpt-6.2-sol")).some((n) => n.src?.endsWith("/check.svg")), "Sol is in use");
+  assert.deepEqual(menuName(h, "m-gpt-6.3-astra").calls.text_color, ["#ff5cf0"], "Astra: fuchsia, the smartest");
+  await h.click("m-gpt-6.3-astra");
+  assert.deepEqual(codexRuns(h), [["-I", CODEX_TYPIST, "--terminal", "t9", "--kind", "switch", "--model", "GPT-6.3-Astra", "--effort", "high"]]);
+  assert.equal(typed(h).length, 0, "not Claude's typist");
+});
+
+test("a Codex model without the effort in use is asked for with its own default", async () => {
+  const h = codex({ effort: "ultra" });
+  await h.start();
+  await h.open("ul-model");
+  await h.click("m-gpt-6-luna");
+  assert.deepEqual(codexRuns(h).map((a) => [arg(a, "--model"), arg(a, "--effort")]), [["GPT-6-Luna", "medium"]]);
+});
+
+test("the Codex effort menu: the model's levels, Max and Ultra too; picking one keeps the model", async () => {
+  const h = codex();
+  await h.start();
+  await h.open("ul-effort");
+  assert.match(text(h.byId("ul-effort-menu")).replace(/\s+/g, " "), /^Effort GPT-6\.2-Sol low medium high xhigh max ultra /);
+  assert.ok(walk(h.byId("e-high")).some((n) => n.src?.endsWith("/check.svg")));
+  await h.click("e-ultra");
+  assert.deepEqual(codexRuns(h).map((a) => [arg(a, "--kind"), arg(a, "--model"), arg(a, "--effort")]), [["switch", "GPT-6.2-Sol", "ultra"]]);
+});
+
+test("the Codex menus say only this session changes, through Codex's own session choice", async () => {
+  const h = codex();
+  await h.start();
+  await h.open("ul-model");
+  assert.match(text(h.byId("ul-model-note")), /this session only/);
+  assert.match(text(h.byId("ul-model-note")), /Codex's default for new sessions stays/);
+  await h.open("ul-effort");
+  assert.match(text(h.byId("ul-effort-note")), /this session only/);
+});
+
+test("the Codex context menu compacts plainly: Codex's /compact takes no instructions", async () => {
+  const h = codex();
+  await h.start();
+  await h.open("ul-context");
+  assert.match(text(h.byId("ul-context-menu")), /4%.*Compact/);
+  assert.equal(h.byId("c-keep"), undefined);
+  await h.click("c-compact");
+  assert.deepEqual(codexRuns(h), [["-I", CODEX_TYPIST, "--terminal", "t9", "--kind", "compact"]]);
+});
+
+test("while Codex works, nothing can be picked (it refuses commands mid-task), and the menus say why", async () => {
+  const h = codex({ agent: "working" });
+  await h.start();
+  for (const [menu, row] of [["ul-model", "m-gpt-6.3-astra"], ["ul-effort", "e-low"], ["ul-context", "c-compact"]]) {
+    await h.open(menu);
+    assert.equal(h.byId(row).events.on_click, undefined, row);
+    assert.match(text(h.byId(`${menu}-menu`)), /Codex is working/);
+  }
+  assert.deepEqual(codexRuns(h), []);
+});
+
+test("the Codex typist's refusals become notes in Codex's words", async () => {
+  const h = codex();
+  h.state.typist = { ok: false, reason: "draft", message: "There's text in Codex's prompt, and Codex can't put it aside, so nothing was typed." };
+  await h.start();
+  await h.open("ul-effort");
+  await h.click("e-low");
+  assert.equal(h.state.toasts.length, 1);
+  assert.match(h.state.toasts[0].title, /Clear Codex's prompt first/);
+  assert.match(h.state.toasts[0].body, /can't put it aside/);
+});
+
+test("the bar follows the Codex status file as Codex rewrites it", async () => {
+  const h = codex({ watch: true });
+  await h.start();
+  h.state.files[CODEX_STATUS(5151)] = codexStatus({ model: "GPT-6.3-Astra", id: "gpt-6.3-astra", effort: "xhigh", pct: 12 });
+  await h.changed([CODEX_STATUS(5151)]);
+  assert.equal(text(h.byId("ul-control")), "GPT-6.3-Astra xhigh ctx 12%");
+  const looked = looks(h);
+  h.state.files[CODEX_STATUS(5151)] = codexStatus({ effort: "low", pct: 13 });
+  await h.changed([CODEX_STATUS(5151)]);
+  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol low ctx 13%");
+  assert.equal(looks(h), looked, "a known Codex's write costs no look at the terminal");
+});
+
+test("a Codex started in the focused terminal shows at its first status write", async () => {
+  const h = codex({ watch: true });
+  delete h.state.files[CODEX_STATUS(5151)];
+  h.state.hcGet = { t9: { status: null, foreground: { pid: 100 }, cwd: "/home/me" } };
+  await h.start();
+  assert.equal(h.byId("ul-control"), undefined, "a shell: nothing yet");
+  h.state.hcGet = { t9: { status: { app: "codex" }, foreground: { pid: 5151 }, cwd: "/home/me/acme/orchard" } };
+  h.state.files[CODEX_STATUS(5151)] = codexStatus();
+  await h.changed([CODEX_STATUS(5151)]);
+  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol high ctx 4%");
+});
+
+test("another Codex's status writes don't touch the bar", async () => {
+  const h = codex({ watch: true });
+  await h.start();
+  h.state.files[CODEX_STATUS(7777)] = codexStatus({ effort: "low" });
+  const looked = looks(h);
+  await h.changed([CODEX_STATUS(7777)]);
+  assert.equal(text(h.byId("ul-control")), "GPT-6.2-Sol high ctx 4%");
+  assert.ok(looks(h) <= looked + 1, "at most one look, for a Codex it hasn't seen");
 });

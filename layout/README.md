@@ -27,7 +27,7 @@ Herdr:
 | `tabs` | `tabs` | `tabs-run` |
 | `main` (pane frame) | header mod `pane` | header mod `pane-header` |
 | `panel-body` stack | `files` (`files`), `changes` (`changes`) | `files` → `filetree`, `changes` → `annotator`, plus `git` (`git`), `linear` (`linear`), `revive` (`revive`), `ci` (`ci-dash`), `prs` (`pr-flow`, props `{"mine": true}`), in that order |
-| status | block `status` (`workspace-status`, 28 px) | row `status-row` (28 px, not resizable): `usage-limits` (`usage-limits`, weight 1, min 130), `status` (`status-bar`, `{"part": "info", "align": "end"}`, 260 px) |
+| status | block `status` (`workspace-status`, 28 px) | row `status-row` (28 px, not resizable): `usage-limits` (`usage-limits`, weight 1, min 130) alone; until 2026-12-16 also `status` (`status-bar`, 260 px), removed for Codex's usage |
 | `work` floating | none | `pr-watch`: `pr-flow` with `{"screen": "watch", "mine": true}`, edge bottom, align end (draws nothing; keeps PR Flow's watcher running) |
 
 Block ids stay Herdr's where they existed (`files`, `changes`), because `tabs-run`'s buttons
@@ -63,8 +63,8 @@ By eye, then go back through each mod's own by-eye check:
 - top: the tab bar with its buttons (`tabs-run/`);
 - middle: framed panes with headers (`pane-header/`);
 - right (hidden until a button opens it): Files, Review, Git, PRs, CI, Linear, Revive;
-- bottom: session control and limits, with bars, over most of the row (`usage-limits/`), then the
-  machine and branch at the right end (`status-bar/`).
+- bottom: the session control (Claude or Codex), the Claude limits with bars, then Codex's tokens,
+  over the whole row (`usage-limits/`); nothing at the right end.
 
 ## Gotchas
 

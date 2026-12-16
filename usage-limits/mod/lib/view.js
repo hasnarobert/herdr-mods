@@ -8,6 +8,7 @@ const STALE_AFTER = 15 * 60; // s
 // text is the full reading; brief is what's left when the bar runs out of room:
 // an amber or red window keeps its time, a calm one gives it up.
 export function segmentView(w, now, showResetTime = false) {
+  if (w.percent == null) return { id: w.id, short: w.short, text: w.text, brief: w.text, level: w.level ?? "ok", fill: null, tick: null, expired: false };
   if (w.resetsAt != null && w.resetsAt <= now) {
     return { id: w.id, short: w.short, text: "—", brief: "—", level: "ok", fill: 0, tick: null, expired: true };
   }
@@ -37,6 +38,7 @@ function tickHint(percent, p) {
 }
 
 function cardRow(w, now) {
+  if (w.percent == null) return { id: w.id, long: w.long, percent: w.text, level: w.level ?? "ok", fill: null, tick: null, hint: null, left: "", detail: w.detail ?? "" };
   if (w.resetsAt != null && w.resetsAt <= now) {
     return { id: w.id, long: w.long, percent: "—", level: "ok", fill: 0, tick: null, hint: null, left: "", detail: "reset, waiting for a new reading" };
   }
@@ -117,7 +119,7 @@ function segmentWidth(s, density) {
   const text = 7 * (density === 3 ? s.brief : s.text).length + 12;
   if (density >= 2) return text;
   const label = 8 + 6.5 * s.short.length;
-  return density === 1 ? label + text : label + 30 + text;
+  return density === 1 || s.fill == null ? label + text : label + 30 + text; // a count has no bar
 }
 
 // 0 = label + bar + percent, 1 = no bars, 2 = no labels, 3 = no time on calm windows.

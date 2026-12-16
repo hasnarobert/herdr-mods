@@ -49,22 +49,21 @@ short version:
 | 1 | [`prerequisites/`](prerequisites/) | Packages, logins, the two Claude profiles, the work names |
 | 2 | [`app-settings/`](app-settings/) | `settings.json` and the `claude-<work>` program in `programs.json` |
 | 3 | [`omarchy-theme/`](omarchy-theme/) | Herdr's theme follows the current Omarchy theme |
-| 4 | [`status-bar/`](status-bar/) | Herdr's status bar split in parts, so other blocks fit between them |
-| 5 | [`usage-limits/`](usage-limits/) | Status bar: both Claude accounts' limits, and the focused session's model, effort and context as menus |
-| 6 | [`pane-header/`](pane-header/) | Pane headers (the full review tab is titled "Review") |
-| 7 | [`file-icons/`](file-icons/) | Material file icons; `filetree` loads its icons from here |
-| 8 | [`filetree/`](filetree/) | **Files** panel: git status, search, previews, Claude's activity in the tree |
-| 9 | [`annotator/`](annotator/) | **Review** panel: comment on local changes and send them to the agent |
-| 10 | [`git/`](git/) | **Git** panel: stage, commit, branches, rewrite commits, worktrees |
-| 11 | [`pr-flow/`](pr-flow/) | **PRs** panel: your open PRs, CI, reviews, merge; a background watcher |
-| 12 | [`ci-dash/`](ci-dash/) | **CI** panel: GitHub Actions runs, filters, Investigate |
-| 13 | [`linear/`](linear/) | **Linear** panel: issues, status changes, plays |
-| 14 | [`revive/`](revive/) | **Revive** panel: resume Claude Code sessions lost to a restart |
-| 15 | [`run-scripts/`](run-scripts/) | The package.json script runner the tab bar opens |
-| 16 | [`tabs-run/`](tabs-run/) | Tab bar: panel buttons, script runner, automatic tab names, Vim tab |
-| 17 | [`herdr-spaces-navigation/`](herdr-spaces-navigation/) | Spaces sidebar: folders, and each agent as a card (git, PR, CI, Linear, todos, subagents) |
-| 18 | [`layout/`](layout/) | `main-navigation`, the layout that places all of the above |
-| 19 | [`keys/`](keys/) | Ctrl+Space chords, Alt+arrows between spaces and tabs |
+| 4 | [`usage-limits/`](usage-limits/) | Status bar: both Claude accounts' limits, Codex's tokens, and the focused Claude or Codex session's model, effort and context as menus |
+| 5 | [`pane-header/`](pane-header/) | Pane headers (the full review tab is titled "Review") |
+| 6 | [`file-icons/`](file-icons/) | Material file icons; `filetree` loads its icons from here |
+| 7 | [`filetree/`](filetree/) | **Files** panel: git status, search, previews, Claude's activity in the tree |
+| 8 | [`annotator/`](annotator/) | **Review** panel: comment on local changes and send them to the agent |
+| 9 | [`git/`](git/) | **Git** panel: stage, commit, branches, rewrite commits, worktrees |
+| 10 | [`pr-flow/`](pr-flow/) | **PRs** panel: your open PRs, CI, reviews, merge; a background watcher |
+| 11 | [`ci-dash/`](ci-dash/) | **CI** panel: GitHub Actions runs, filters, Investigate |
+| 12 | [`linear/`](linear/) | **Linear** panel: issues, status changes, plays |
+| 13 | [`revive/`](revive/) | **Revive** panel: resume Claude Code sessions lost to a restart |
+| 14 | [`run-scripts/`](run-scripts/) | The package.json script runner the tab bar opens |
+| 15 | [`tabs-run/`](tabs-run/) | Tab bar: panel buttons, script runner, automatic tab names, Vim tab |
+| 16 | [`herdr-spaces-navigation/`](herdr-spaces-navigation/) | Spaces sidebar: folders, and each Claude or Codex agent as a card (git, PR, CI, Linear, todos, subagents) |
+| 17 | [`layout/`](layout/) | `main-navigation`, the layout that places all of the above |
+| 18 | [`keys/`](keys/) | Ctrl+Space chords, Alt+arrows between spaces and tabs |
 
 Mods come before the layout because the layout names every one of them. Until `layout/` is
 in, a mod is checked by its tests and `herdr-app check`; its by-eye check comes after.

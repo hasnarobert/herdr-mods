@@ -106,6 +106,12 @@ own in Herdr's order, its git from its first terminal not in a worktree; `test/s
   running, or finished within 15 min. A running one with no write for 10 min counts as stopped.
   Herdr children (`terminals()` with `parent` = the agent's terminal) are subagents too.
   Every 3 s while working, 20 s otherwise.
+- Codex agents (2026-12-16; a pane whose agent Herdr reports as `codex`): `hc get <terminal>` gives
+  the foreground pid → `~/.local/state/codex-statusline/<pid>.json`, kept by the user's Codex
+  status-line provider (`usage-limits/` Apply 5) → `parseCodexStatus` (model, effort, ctx). Re-read
+  at once when that file is written (`watchFolder` on the folder, `codexWrote`), else as Claude's.
+  No tasks or subagents: Codex keeps none the card could read. GPT tiers coloured as Claude's
+  families by how capable they are: Astra as Fable, Sol as Opus, Terra as Sonnet, Luna as Haiku.
 - Remote machines: git through `exec(..., { on })`; no todos or subagents (their files are remote).
 
 ## Panels (hooks added to the user's copies)
@@ -126,16 +132,18 @@ own in Herdr's order, its git from its first terminal not in a worktree; `test/s
 - `cards/github.js`: branchesQuery, parseBranches, prRow, ciRow.
 - `cards/linear.js`: issueKey, issuesQuery, parseIssues, linearRow.
 - `cards/agent.js`: parseAgentState, replayTasks, todoRow, subagentsRow, subagentLines.
-- `cards/card.js`: cardModel (state, border tone, age, rows), age().
+- `cards/card.js`: cardModel (state, border tone, age, rows), age(), isClaude, isCodex.
 - `cards/view.js`: drawing (gpui).
-- `cards/data.js`: the refresh loops (exec, caches); `statusWrote` for the model row.
-- `cards/model.js`: parseModelStatus, contextLevel, modelRow, modelColor, statusIds (a copy of mods/usage-limits').
+- `cards/data.js`: the refresh loops (exec, caches); `statusWrote` for the model row; Codex's
+  `fetchCodex` and `codexWrote`.
+- `cards/model.js`: parseModelStatus, parseCodexStatus, contextLevel, modelRow, modelColor, statusIds (a copy of mods/usage-limits').
 - `helpers/git-state.sh`, `helpers/agent-state.sh`.
 - `icons/*.svg`: the row icons (one colour, tinted).
 - `test/*.test.js`: node --test --test-reporter=spec test/*.test.js (from this folder);
   `test/panel.test.js` drives main.js through `test/harness` (stand-ins for Herdr's modules);
   `test/data.test.js` drives `CardData`'s model row timing against a small stand-in world;
-  `test/spaces.test.js` checks space rows with agents in worktrees (order, letter, git, drag).
+  `test/spaces.test.js` checks space rows with agents in worktrees (order, letter, git, drag);
+  `test/codex.test.js` Codex cards (tier colours, the status file, the watch).
 
 ## Progress
 

@@ -15,7 +15,7 @@ import { parseGitState } from "./git.js";
 import { branchesQuery, parseBranches } from "./github.js";
 import { TEAMS_QUERY, issueKey, issuesQuery, parseIssues, failedKeys } from "./linear.js";
 import { parseAgentState, replayTasks } from "./agent.js";
-import { parseModelStatus, statusIds } from "./model.js";
+import { parseModelStatus, parseCodexStatus, statusIds } from "./model.js";
 import { prBranch, ciBranch, keyTexts } from "./card.js";
 
 const MOD = "herdr-spaces-navigation";
@@ -30,6 +30,8 @@ const TASK_LINES = ['"name":"TaskCreate"', '"name":"TaskUpdate"', '"name":"TodoW
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** Where the user's status line keeps what Claude gave it, per session (the model row's source). */
 export const statusDir = () => `${home()}/.local/state/claude-statusline`;
+/** Where the user's Codex status line keeps what Codex gave it, per Codex process (<pid>.json). */
+export const codexDir = () => `${home()}/.local/state/codex-statusline`;
 const parentOf = (c) => String(c?.parent?.address ?? c?.parent ?? "");
 
 export class CardData {
@@ -95,6 +97,25 @@ export class CardData {
     }
   }
 
+  /**
+   * Codex status lines wrote (`paths` as watchFolder gives them, <pid>.json each): a card whose
+   * Codex process wrote re-reads its model at once. Codex writes only when the state changes.
+   */
+  codexWrote(cx, paths) {
+    const dir = codexDir();
+    const pids = new Set((paths ?? []).map((p) => (p.startsWith(`${dir}/`) ? /^(\d+)\.json$/.exec(p.slice(dir.length + 1))?.[1] : null)).filter(Boolean));
+    for (const [term, e] of this.agent) {
+      if (!e.state?.codex || !pids.has(String(e.pid))) continue;
+      cx.spawn(async (cx) => {
+        const model = parseCodexStatus(await readTextFile(`${dir}/${e.pid}.json`).catch(() => null));
+        const cur = this.agent.get(term);
+        if (!cur?.state?.codex || cur.pid !== e.pid || same(cur.state.model, model)) return;
+        cur.state = { ...cur.state, model };
+        cx.notify();
+      });
+    }
+  }
+
   tick(cx, targets) {
     const now = Date.now();
     for (const t of targets) {
@@ -103,10 +124,10 @@ export class CardData {
         const every = t.pane.status === "working" ? GIT_WORKING : GIT_IDLE;
         if (!e || e.dirty || e.status !== t.pane.status || now - e.at > every) this.fetchGit(cx, k, t);
       }
-      if (t.claude && !t.on && t.pane.terminal) {
+      if ((t.claude || t.codex) && !t.on && t.pane.terminal) {
         const e = this.agent.get(t.pane.terminal);
         const every = t.pane.status === "working" ? AGENT_WORKING : AGENT_IDLE;
-        if (!e || e.status !== t.pane.status || now - e.at > every || e.gen < this.statusGen) this.fetchAgent(cx, t);
+        if (!e || e.status !== t.pane.status || now - e.at > every || e.gen < this.statusGen) (t.codex ? this.fetchCodex(cx, t) : this.fetchAgent(cx, t));
       }
     }
     // GitHub: every branch shown, per repository, in one request (its PRs count only off the
@@ -245,13 +266,32 @@ export class CardData {
     });
   }
 
+  /**
+   * A Codex card: its terminal's process, and the model row its status line keeps for that process.
+   * Codex has no tasks or subagents to read here; its children (`hc run`) show as anyone's do.
+   */
+  fetchCodex(cx, t) {
+    const term = t.pane.terminal;
+    this.run(cx, `codex ${term}`, async () => {
+      const now = Date.now(), old = this.agent.get(term), gen = this.statusGen;
+      let pid = old?.pid ?? null, pidAt = old?.pidAt ?? 0;
+      if (!pid || now - pidAt > PID_EVERY || old?.status !== t.pane.status) {
+        try { pid = JSON.parse((await exec("hc", ["get", term])).stdout)?.foreground?.pid ?? null; } catch { pid = null; }
+        pidAt = now;
+      }
+      const model = pid ? parseCodexStatus(await readTextFile(`${codexDir()}/${pid}.json`).catch(() => null)) : null;
+      this.agent.set(term, { state: { codex: true, model }, at: Date.now(), gen, pid, pidAt, status: t.pane.status });
+      return !same(old?.state?.model, model);
+    });
+  }
+
   /** What one card shows, from the caches (cards/card.js cardModel's `data`). */
   dataFor(t) {
     const git = this.gitOf(t), b = ciBranch(git);
     const branch = b ? this.gh.get(git.repo)?.branches?.[b] ?? null : null;
     const pr = prBranch(git) ? branch?.pr ?? null : null;
     const key = this.teams?.keys?.length ? issueKey(keyTexts({ git, tab: t.tab, pr }), this.teams.keys) : null;
-    const s = t.claude && !t.on ? this.agent.get(t.pane.terminal)?.state ?? null : null;
+    const s = (t.claude || t.codex) && !t.on ? this.agent.get(t.pane.terminal)?.state ?? null : null;
     const tasks = s ? s.tasks ?? (s.transcript ? this.replays.get(s.transcript)?.tasks ?? null : null) : null;
     let children = [];
     try { children = (terminals() ?? []).filter((c) => parentOf(c) && parentOf(c) === String(t.pane.terminal)); } catch {}
@@ -259,7 +299,7 @@ export class CardData {
       git,
       gh: branch ? { pr, checks: branch.checks } : null,
       issue: key ? this.issues.get(key)?.issue ?? null : null,
-      agent: s ? { tasks, subs: s.subs } : null,
+      agent: s && !s.codex ? { tasks, subs: s.subs } : null,
       model: s?.model ?? null,
       children,
     };

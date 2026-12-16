@@ -35,8 +35,11 @@ const parentOf = (c) => String(c?.parent?.address ?? c?.parent ?? "");
 /** Is this pane a Claude Code agent (whose tasks and subagents can be read)? */
 export const isClaude = (p) => p?.app === "claude-code" || String(p?.program?.key ?? "").startsWith("claude");
 
+/** Is this pane a Codex agent (whose model row its status line keeps, per process)? */
+export const isCodex = (p) => p?.app === "codex" || String(p?.program?.key ?? "") === "codex";
+
 /**
- * One card per tab that has an agent in it: { tab, space, pane, on, cwd, claude }. The card is
+ * One card per tab that has an agent in it: { tab, space, pane, on, cwd, claude, codex }. The card is
  * about the tab's root agent: not one another agent in the tab started (Herdr's `parent`), the
  * focused one first, else the first. `on`: the space's machine (null for this computer).
  */
@@ -50,7 +53,7 @@ export function cardTargets(sp, ps, ts) {
       const roots = agents.filter((p) => !children.has(String(p.terminal)));
       const pick = (list) => list.find((p) => p.focused) ?? list[0];
       const pane = pick(roots.length ? roots : agents);
-      out.push({ tab, space, pane, on: space.machine ?? null, cwd: pane.cwd ?? null, claude: isClaude(pane) });
+      out.push({ tab, space, pane, on: space.machine ?? null, cwd: pane.cwd ?? null, claude: isClaude(pane), codex: isCodex(pane) });
     }
   }
   return out;

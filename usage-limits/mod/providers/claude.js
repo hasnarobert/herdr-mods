@@ -51,5 +51,5 @@ export function parse(text, now) {
 
 /** A Claude account: `configDir` is its CLAUDE_CONFIG_DIR, relative to the home folder. */
 export function claudeAccount({ id, name, configDir }) {
-  return { id, name, configDir, icon: "icons/claude.svg", helper: "helpers/claude-usage.sh", parse };
+  return { id, name, configDir, agent: "claude", icon: "icons/claude.svg", helper: "helpers/claude-usage.sh", missing: "claude not found", parse };
 }

@@ -1,6 +1,7 @@
 # herdr-spaces-navigation
 
-**Goal** — The Spaces sidebar: spaces in folders, and under each space its agent tabs as cards.
+**Goal** — The Spaces sidebar: spaces in folders, and under each space its agent tabs (Claude or
+Codex) as cards.
 A card shows the agent's state (a left bar in the state colour, breathing while it works) and
 one row each for its model, git, PR, CI, Linear issue, todos and subagents. Each row opens its
 panel. Alt+arrows move between spaces and tabs.
@@ -13,11 +14,12 @@ block; the `layout:main-navigation` keys (`keys/`); the Spaces folders (shared s
 folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09. Captured
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
 is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
-(herdr-app 0.1.20); its 102 tests pass. Not yet installed on a fresh machine from this repo.
+(herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); its 109 tests
+pass. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
-status line hook (the model row); `git/`, `pr-flow/`, `ci-dash/`, `linear/` (the rows open
-them); `app-settings/`.
+status line hook and, for Codex, its status-line provider step (the model row; usage-limits Apply
+2 and 5); `git/`, `pr-flow/`, `ci-dash/`, `linear/` (the rows open them); `app-settings/`.
 
 ---
 
@@ -42,6 +44,12 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
   purpose), Opus blue (`#7aa2f7`), Sonnet cyan (`#2ac3de`), Haiku pale grey-blue (`#c0caf5`).
   Fixed colours, none green, amber or red (those mean state on the cards). Any other model
   stays grey.
+- **Codex agents get cards too** (2026-12-16, once I started using Codex): the model row from
+  Codex's status-line provider (`~/.local/state/codex-statusline/<pid>.json`, kept by the step in
+  `usage-limits/` Apply 5), following each write as Claude's does; the other rows as for any
+  agent. No Todos or Subagents rows: Codex keeps nothing the card could read for them. The colour
+  says how smart (and costly) a model is, whoever makes it, so GPT tiers take the same four:
+  Astra fuchsia, Sol blue, Terra cyan, Luna pale grey-blue.
 - **Clicks**: Git row → Git panel; PR row → PRs panel at that PR (shared `pr-flow.open`); CI row
   → CI panel filtered to the branch (`ci-dash.open`); Linear row → Linear panel at the issue
   (`linear.open`).
@@ -80,7 +88,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 102 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 109 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
@@ -89,7 +97,8 @@ herdr-app status | grep errors                                                  
 By eye (after `layout/` and `keys/`): each space lists only its agent tabs, as cards; a
 working agent's bar breathes; a card in a repository with a PR shows Git, PR and CI rows; a
 freshly started Claude session's card shows its model row within about a second, the model's
-name and sparkle in its colour (Fable fuchsia, Opus blue); a space whose first agent works in a
+name and sparkle in its colour (Fable fuchsia, Opus blue); a Codex session's card shows its model
+row (GPT-6.2-Sol blue) once its footer has been drawn; a space whose first agent works in a
 worktree keeps its letter and `repo · branch` of its checkout, and drags like any other.
 Don't click cards in my window to test them; `test/panel.test.js` drives clicks and keys
 through `test/harness/`.
@@ -98,7 +107,8 @@ through `test/harness/`.
 
 - Saving any file in the mod folder reloads it and empties its caches: wait about 10 s before
   judging the cards.
-- `cards/model.js` mirrors `usage-limits/`' status parsing and ctx colours; change them together.
+- `cards/model.js` mirrors `usage-limits/`' status parsing (Claude's and `parseCodexStatus`),
+  model colours and ctx colours; change them together.
 - The header of `mod/main.js` points to `LICENSE-APACHE` and `NOTICE`, which aren't in the
   folder (they weren't on the original machine either). Take them from upstream before
   publishing this mod anywhere.
