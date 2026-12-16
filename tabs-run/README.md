@@ -42,8 +42,9 @@ Everything else is the shipped bar. My additions (all listed in the header of `m
   copy of `run-scripts/scripts.js`.
 - **Panel buttons**, each showing a block of the right panel's stack and remembered per space:
   Files (`files`), Review (`changes`), Vim, Git (`git`), PRs (`prs`, with a dot while a PR needs
-  me), CI (`ci`), Linear (`linear`), Revive (`revive`, icon only, with a dot while a session
-  needs me).
+  me), CI (`ci`), Linear (`linear`), Revive (`revive`, with a dot while a session needs me).
+  **Icons only** (2026-12-16; Revive was first): each a 16 px icon (shipped: 14) in a 26 px
+  square, its tooltip saying what it is.
 - **Automatic tab names** (`tab-names.js`): every 3 s a tab is named after what runs in it: the
   program's title (Claude Code's topic or session name), else its name, else the shell's folder.
   A name I type stays; clearing it hands the tab back. Tabs only: spaces are never renamed.
@@ -77,7 +78,7 @@ herdr-app status | grep errors                                          # errors
 
 By eye (after `layout/`): the active tab is the pane's color and runs into the pane with no
 line, on curved feet; the other tabs are plain text; + is right after the last tab; the buttons
-in that order on the right; a tab running Claude Code is named after its topic; Vim opens a
+in that order on the right, icons with no text (hovering one names it); a tab running Claude Code is named after its topic; Vim opens a
 "Vim" tab, and `:q` closes it. Don't open tabs in my window to test this; ask me.
 
 ## Gotchas

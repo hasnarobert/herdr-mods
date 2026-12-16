@@ -6,9 +6,10 @@
 //   run-scripts mod, opened as a popup: keep it installed.
 // - a Linear panel button after CI (angaziz/herdr-linear): it shows the `linear` block of
 //   the right panel's stack in layouts/main-navigation.json, remembered per space like the others.
-// - a Revive panel button, the last one and an icon without text (mods/revive, from
-//   dmazlum/herdr-revive), the same way, with a dot while a remembered Claude Code session needs
-//   you (see reviveNeeds). Its tooltip says what it is.
+// - a Revive panel button, the last one (mods/revive, from dmazlum/herdr-revive), the same way,
+//   with a dot while a remembered Claude Code session needs you (see reviveNeeds).
+// - every panel button and Vim an icon without text, as Revive was first (2026-12-16): a 16 px
+//   icon (shipped: 14) in a 26 px square; each one's tooltip says what it is.
 // - a CI panel button after PRs (mods/ci-dash, from cybertron288/herdr-mods): the `ci` block,
 //   GitHub Actions for the focused repository.
 // - a PRs panel button after Review (mods/pr-flow, from jjangsky/herdr-pr-flow): the `prs` block,
@@ -226,16 +227,16 @@ export default class Tabs extends View {
     const f = focused();
     if (f?.terminal && f.cwd) this.lastFocus = f;
     const openNvim = () => run("tab.new", nvimTab(nvimFolder({ focus: focused(), last: this.lastFocus, panes: panes(), space: spaces().find((s) => s.active) })));
-    // `label` null: the icon alone, in a 26 px square like the panels' own icon buttons.
-    const panelButton = (id, label, icon) => {
+    // The icon alone (16 px), in a 26 px square like the panels' own icon buttons; the tooltip names it.
+    const panelButton = (id, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).h(26).px(label ? 8 : 6).gap(5).flex_none().items_center().rounded(6)
+      return h_flex().id(`panel-${id}`).h(26).px(5).gap(5).flex_none().items_center().rounded(6)
         .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
         .on_click(() => {
           if (on) run("layout.hide", { id: "panel" });
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14)).when(Boolean(label), el => el.child(label));
+        }).child(svg(icon).size(16));
     };
     // Tabs on the bar's bottom edge, then "+" right after the last one (the row shrinks and
     // scrolls before "+" is pushed out), empty bar (it drags the window), and the run control and
@@ -255,23 +256,23 @@ export default class Tabs extends View {
       .child(strip()
         // Left of Files, as tall and as round as the bar's buttons; a press on it never drags the window.
         .when(Boolean(this.project), el => el.child(control(t, 6, this.project, { height: 26, stop }).mr(6)))
-        .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/filetree/folder-tree.svg").tooltip("Files: git status, search, previews and what Claude reads and writes")))
-        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Review", "mods/annotator/review.svg").tooltip("Review: comment on your local changes and send them to the agent")))
-        .child(h_flex().id("open-nvim").h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12).bg(t.chrome).text_color(t.muted)
+        .when(enabled.includes("files"), el => el.child(panelButton("files", "mods/filetree/folder-tree.svg").tooltip("Files: git status, search, previews and what Claude reads and writes")))
+        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/annotator/review.svg").tooltip("Review: comment on your local changes and send them to the agent")))
+        .child(h_flex().id("open-nvim").h(26).px(5).flex_none().items_center().rounded(6).bg(t.chrome).text_color(t.muted)
           .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).on_click(openNvim)
-          .child(svg("mods/tabs-run/vim.svg").size(14)).child("Vim").tooltip("nvim in a new tab, in the focused terminal's folder"))
-        .when(enabled.includes("git"), el => el.child(panelButton("git", "Git", "mods/git/icons/git.svg").tooltip("Git: commit, branches, push and pull, merge, rebase, cherry-pick, worktrees")))
+          .child(svg("mods/tabs-run/vim.svg").size(16)).tooltip("Vim: nvim in a new tab, in the focused terminal's folder"))
+        .when(enabled.includes("git"), el => el.child(panelButton("git", "mods/git/icons/git.svg").tooltip("Git: commit, branches, push and pull, merge, rebase, cherry-pick, worktrees")))
         .when(enabled.includes("prs"), el => {
           const need = shared("pr-flow.attention"), count = need?.count ?? 0;
-          return el.child(panelButton("prs", "PRs", "mods/tabs-run/github.svg")
+          return el.child(panelButton("prs", "mods/tabs-run/github.svg")
             .when(count > 0, b => b.child(div().size(6).flex_none().rounded(3).bg(need.failed ? t.ansi1 : t.ansi3)))
             .tooltip(count > 0 ? `Pull requests: ${count} need${count === 1 ? "s" : ""} you · ${(need.items ?? []).join(" · ")}` : "Pull requests: yours and your agents', from CI to after the merge"));
         })
-        .when(enabled.includes("ci"), el => el.child(panelButton("ci", "CI", "mods/ci-dash/ci.svg").tooltip("CI runs: GitHub Actions for the focused repository")))
-        .when(enabled.includes("linear"), el => el.child(panelButton("linear", "Linear", "mods/linear/linear.svg")))
+        .when(enabled.includes("ci"), el => el.child(panelButton("ci", "mods/ci-dash/ci.svg").tooltip("CI runs: GitHub Actions for the focused repository")))
+        .when(enabled.includes("linear"), el => el.child(panelButton("linear", "mods/linear/linear.svg").tooltip("Linear: your issues, with ▶ to run an agent on one")))
         .when(enabled.includes("revive"), el => {
           const { count, failed } = reviveNeeds();
-          return el.child(panelButton("revive", null, "mods/revive/revive.svg")
+          return el.child(panelButton("revive", "mods/revive/revive.svg")
             .when(count > 0, b => b.child(div().size(6).flex_none().rounded(3).bg(failed ? t.ansi1 : t.ansi3)))
             .tooltip(count > 0 ? `Revive: ${count} Claude Code session${count === 1 ? " needs" : "s need"} you` : "Revive: Claude Code sessions, brought back after a restart"));
         })
