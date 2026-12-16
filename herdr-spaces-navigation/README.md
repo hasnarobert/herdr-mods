@@ -15,7 +15,7 @@ folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09.
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
 is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
 (herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); spaces as
-cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 117 tests pass. Not
+cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 118 tests pass. Not
 yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
@@ -91,12 +91,10 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
    profile's folder (`~/.claude-<work>`); `CARDS.md` and some tests mention it too.
 2. Wiring is in `layout/main-navigation.json`: block `spaces` (weight 1, min 90) alone in the
    sidebar's `sidebar-lists` column. The keys are in `keys/`.
-3. **Folders** (optional, mine): two folders, made from the sidebar (right-click), with spaces
-   dragged into them rather than collected by rules:
-   - **Work**, colour `ansi3`
-   - **Personal**, colour `ansi2`
-
-   Since C2 a folder is a heading with no tile, so its colour shows nowhere (2026-12-16).
+3. **Folders** (optional, mine): two folders, **Work** and **Personal**, made from the sidebar
+   (right-click), with spaces dragged into them rather than collected by rules. They have no
+   colour: since C2 a folder is a heading, and its right-click menu is New space here, Edit
+   folder… and Delete folder (2026-12-16). A colour saved before then stays in shared state, unused.
 
    They live in shared state (`space-folders` in `shared.json`), not in a file this repo keeps.
 
@@ -104,7 +102,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 117 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 118 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []

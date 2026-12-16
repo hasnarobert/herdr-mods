@@ -127,3 +127,23 @@ test("a folded heading whose space is done shows a 9 px dot in the done colour, 
   assert.ok(dot, "a dot in the done colour");
   assert.deepEqual(dot.calls.size, [9]);
 });
+
+test("Work and Personal's menu has no colours: New space here, Edit folder…, Delete folder", async () => {
+  const h = setup();
+  await h.start();
+  h.render();
+  h.click("folder-f1", "on_mouse_down:right");
+  const popup = h.state.overlays.at(-1);
+  assert.deepEqual(popup.props, { folderMenu: "f1", machine: null });
+  assert.equal(popup.height, 104, "sized to its three items: 3 × 30 + gaps, padding and the frame");
+
+  const m = setup();
+  globalThis.__herdr.props = () => ({ ...popup.props, overlay: "overlay-1" });
+  await m.start();
+  m.render();
+  const menu = m.byId("folder-menu");
+  assert.ok(menu, "the folder menu");
+  assert.ok(!ids(menu).some((x) => x.startsWith("folder-color")), "no colour dots");
+  assert.deepEqual(kids(menu).map((x) => x.id), ["folder-space", "folder-edit", "folder-delete"]);
+  assert.match(textOf(menu), /New space here\s*Edit folder…\s*Delete folder/);
+});

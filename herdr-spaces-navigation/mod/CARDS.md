@@ -29,8 +29,8 @@ Herdr whose sidebar showed each project as a card with its agents inside.
   two styles shown): no folder tile ("the folder is useless here, but the name is useful"); the
   chevron first, the name (12.5 px, semibold), a 1 px line in the theme's border colour running to
   the `+` and the count. 6 px below an open heading, 14 px above every heading after the first, so
-  the line between Work and Personal is the divider the user asked for. A folder's colour shows
-  nowhere now (its menu still sets it).
+  the line between Work and Personal is the divider the user asked for. A folder has no colour
+  now: its menu is New space here, Edit folder… and Delete folder (the colour row went too).
 - **The agent's card** (cards/view.js, C: "fewer lines, more air"): one rounded block (8) with a
   hairline, the selected one lighter and outlined as before; the state is a **4 px bar** (C had 3;
   the user: "a bit thicker") set inside the left edge, 5 px in and 10 px from top and bottom,

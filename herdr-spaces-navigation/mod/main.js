@@ -419,12 +419,6 @@ export default class Spaces extends View {
     saveFolders(machine, { ...f, list });
   }
 
-  // One of the spaces' avatar colors, or null for grey.
-  paint(machine, id, color) {
-    const f = folders(machine);
-    saveFolders(machine, { ...f, list: f.list.map((x) => x.id === id ? { ...x, color } : x) });
-  }
-
   toggleFolder(machine, id) {
     const f = folders(machine);
     saveFolders(machine, { ...f, list: f.list.map((x) => x.id === id ? { ...x, folded: !x.folded } : x) });
@@ -538,7 +532,7 @@ export default class Spaces extends View {
         cx.notify();
       })
       .on_click(() => this.toggleFolder(machine, f.id))
-      .on_mouse_down("right", () => openOverlay({ mod: MOD, kind: "popup", width: 236, height: 190, props: { folderMenu: f.id, machine } }));
+      .on_mouse_down("right", () => openOverlay({ mod: MOD, kind: "popup", width: 236, height: 104, props: { folderMenu: f.id, machine } }));
     const chevron = svg(`mods/workspace-chrome/chevron-${f.folded ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim);
     if (collapsed) return head.justify_center().child(chevron);
     return head
@@ -567,14 +561,11 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover)).on_click(() => { closeOverlay(overlay); action(); }).child(label);
   }
 
+  // Work and Personal are headings with no colour, so their menu offers none.
   folderMenuView(t) {
     const { id, machine, overlay } = this.folderMenu;
     const item = (key, label, action) => this.menuItem(t, overlay, key, label, action);
-    const current = folders(machine).list.find((x) => x.id === id)?.color ?? null;
-    // Grey, the space avatars' six, then the rest.
-    const pick = (color) => { this.paint(machine, id, color); closeOverlay(overlay); };
     return v_flex().id("folder-menu").size_full().p(5).gap(1).bg(t.popover).text_color(t.foreground).text_size(12.5)
-      .child(this.swatches(t, "folder", [null, ...Object.keys(MARK), ...MORE], current, pick))
       .child(item("folder-space", "New space here", () => newSpaceIn(machine, id)))
       .child(item("folder-edit", "Edit folder…", () => openOverlay({ mod: MOD, kind: "dialog", width: 460, props: { edit: id, machine } })))
       .child(item("folder-delete", "Delete folder", () => {
