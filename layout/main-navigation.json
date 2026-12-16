@@ -98,16 +98,25 @@
                     "width": 1,
                     "color": "background"
                   },
+                  "corners": {
+                    "radii": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "outside": "chrome"
+                  },
                   "focus": {
                     "width": 1,
                     "color": "accent"
                   },
-                  "radius": 10,
                   "gap": 8,
                   "lone": true,
                   "focus_lone": false
                 }
-              }
+              },
+              "background": "chrome"
             },
             {
               "id": "panel",

@@ -1,7 +1,7 @@
 // Herdr's shipped `tabs` mod 0.1.12 (Apache-2.0, `mod.clone`), with two additions:
-// - the run-scripts control (cybertron288/herdr-mods) drawn right of "+", and only while the
-//   focused terminal is in a git repo with JavaScript projects: the one it is in, or any below
-//   it (see findProjects). `run-scripts.js` is an unchanged copy of mods/run-scripts/scripts.js
+// - the run-scripts control (cybertron288/herdr-mods) drawn left of the Files button, and only
+//   while the focused terminal is in a git repo with JavaScript projects: the one it is in, or
+//   any below it (see findProjects). `run-scripts.js` is an unchanged copy of mods/run-scripts/scripts.js
 //   (a mod can only import its own files): keep the two the same. The script list is the
 //   run-scripts mod, opened as a popup: keep it installed.
 // - a Linear panel button after CI (angaziz/herdr-linear): it shows the `linear` block of
@@ -32,7 +32,7 @@
 // - browser-like tabs, as Herdr 0.1.20's `sheet-tabs` draws them (its `main` layout): the active
 //   tab takes the panes' color (theme background) and joins the pane below on two small feet
 //   (foot-left.svg, foot-right.svg: copies of sheet-tabs'); the others are plain text. "+" sits
-//   right after the last tab, the run control after it, and the panel buttons at the right end.
+//   right after the last tab; the run control and the panel buttons sit at the right end.
 //   No line under the bar. It needs the layout's pane to start right under the bar (no gap) and
 //   no visible pane border; the first tab starts where the pane's rounded corner ends.
 // Otherwise the bar is the shipped one.
@@ -227,8 +227,8 @@ export default class Tabs extends View {
         }).child(svg(icon).size(14)).when(Boolean(label), el => el.child(label));
     };
     // Tabs on the bar's bottom edge, then "+" right after the last one (the row shrinks and
-    // scrolls before "+" is pushed out), the run control, empty bar (it drags the window), and the
-    // panel buttons at the right end, centred on the tabs.
+    // scrolls before "+" is pushed out), empty bar (it drags the window), and the run control and
+    // the panel buttons at the right end, centred on the tabs.
     const strip = () => h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(3);
     return h_flex().size_full().min_w(0).pl(left).pr(10).bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
@@ -238,11 +238,11 @@ export default class Tabs extends View {
         // Over the 8 px above the tabs, so it never covers where a tab meets the pane.
         .when(shown.length > 0, el => el.child(Scrollbar.horizontal("tab-scroll").viewport_from_layout().absolute().top(0).left(0).right(0).h(7))))
       .child(strip().ml(4)
-        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
-        // Right of "+", as tall and as round as the bar's buttons; a press on it never drags the window.
-        .when(Boolean(this.project), el => el.child(control(t, 6, this.project, { height: 26, stop }).mx(4))))
+        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
       .child(strip()
+        // Left of Files, as tall and as round as the bar's buttons; a press on it never drags the window.
+        .when(Boolean(this.project), el => el.child(control(t, 6, this.project, { height: 26, stop }).mr(6)))
         .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/filetree/folder-tree.svg").tooltip("Files: git status, search, previews and what Claude reads and writes")))
         .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Review", "mods/annotator/review.svg").tooltip("Review: comment on your local changes and send them to the agent")))
         .child(h_flex().id("open-nvim").h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12).bg(t.chrome).text_color(t.muted)

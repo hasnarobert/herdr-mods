@@ -1,7 +1,7 @@
 # tabs-run
 
 **Goal** — The tab bar: Herdr's own tabs drawn like a browser's (the active tab joins the pane
-below, + right after the last tab), plus the script runner right of +, the panel buttons
+below, + right after the last tab), plus the script runner left of Files, the panel buttons
 (Files, Review, Vim, Git, PRs, CI, Linear, Revive), tab names that say what runs in each tab,
 and a Vim button that opens nvim in a tab that closes when nvim quits.
 
@@ -26,13 +26,14 @@ Everything else is the shipped bar. My additions (all listed in the header of `m
   layout's tab bar), which my 0.1.12 clone never got: the active tab has the panes' color (theme
   `background`) and stands on two small feet (`foot-left.svg`, `foot-right.svg`, copies of
   `sheet-tabs`') that join it to the pane below; the other tabs are plain text. + comes right
-  after the last tab, the run control after +, and the panel buttons sit at the right end. No
+  after the last tab; the run control and the panel buttons sit at the right end. No
   line under the bar, which is the sidebar's color (`chrome`). The active tab doesn't change
   color on hover, so it stays one piece with the pane. This needs the layout's pane right under
   the bar with no visible border (`layout/`); the first tab starts 18 px in, where the pane's
-  rounded corner (8 px margin, 10 px radius) ends.
-- **The run-scripts control** right of +, only while the focused terminal is in a git repo with
-  JavaScript projects. `run-scripts.js` is an unchanged copy of `run-scripts/scripts.js`.
+  rounded corner (8 px margin, 10 px `corners` radius) ends.
+- **The run-scripts control** left of Files (until 2026-12-16 right of +), only while the
+  focused terminal is in a git repo with JavaScript projects. `run-scripts.js` is an unchanged
+  copy of `run-scripts/scripts.js`.
 - **Panel buttons**, each showing a block of the right panel's stack and remembered per space:
   Files (`files`), Review (`changes`), Vim, Git (`git`), PRs (`prs`, with a dot while a PR needs
   me), CI (`ci`), Linear (`linear`), Revive (`revive`, icon only, with a dot while a session
@@ -80,4 +81,5 @@ in that order on the right; a tab running Claude Code is named after its topic; 
 - Change naming rules in `tab-names.js` with a test first (`test/tab-names.test.js`).
 - `node --test test/` fails on Node 22; use the glob (GOTCHAS 9).
 - The tab look assumes `layout/`'s geometry: a gap between the bar and the pane, a visible pane
-  border or a different pane margin or radius breaks the join (`PANE_CORNER_END` in `main.js`).
+  border or a different pane margin or corner radius breaks the join (`PANE_CORNER_END` in
+  `main.js`).

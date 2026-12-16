@@ -39,7 +39,7 @@ herdr-app status | grep errors                                                  
 ```
 
 By eye (after `tabs-run/` and `layout/`): in a terminal inside a JavaScript project, the tab
-bar shows "▾ script ▶" right of +; ▾ lists the scripts.
+bar shows "▾ script ▶" left of Files; ▾ lists the scripts.
 
 ## Gotchas
 

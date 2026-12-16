@@ -26,7 +26,7 @@ Herdr:
 |---|---|---|
 | `sidebar-lists` | `spaces` (`spaces`) and `agents` (`agents`) | only `spaces`, showing `herdr-spaces-navigation` |
 | `tabs` | `tabs` | `tabs-run` |
-| `main` (pane frame) | header mod `pane`; border `border`, focus line `accent` | header mod `pane-header`; border in the `background` color (invisible), focus line `accent` only on a split's focused pane (`"focus_lone": false`), so a tab with one pane has no blue frame |
+| `main` (pane frame) | header mod `pane`; border `border`, focus line `accent` | header mod `pane-header`; border in the `background` color (invisible), focus line `accent` only on a split's focused pane (`"focus_lone": false`), so a tab with one pane has no blue frame; rounded by `"corners": {"radii": [10, 10, 10, 10], "outside": "chrome"}` on a `"background": "chrome"` block, not by `radius`, which only rounds the border line and leaves the pane's square fill showing |
 | root `background` | `canvas` | `chrome`: the bar, the sidebar and the margins around the pane are one color, so only the pane and the active tab stand out |
 | `work-body` | padding 8 | padding `[0, 8]`: the pane starts right under the tab bar, so `tabs-run`'s active tab joins it; a `work-bottom` row (8 px, empty) keeps the gap above the status row, and a `panel-top` row (8 px, empty; `panel` not resizable) keeps the right panel's gap under the bar |
 | `panel-body` stack | `files` (`files`), `changes` (`changes`) | `files` → `filetree`, `changes` → `annotator`, plus `git` (`git`), `linear` (`linear`), `revive` (`revive`), `ci` (`ci-dash`), `prs` (`pr-flow`, props `{"mine": true}`), in that order |
