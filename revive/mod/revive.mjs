@@ -1,27 +1,31 @@
 #!/usr/bin/env node
 // Local copy of dmazlum/herdr-revive 0.4.1's engine, changed for one person's setup:
-// Claude Code only; two profiles (lib/core.js PROFILES), each resumed and forked with its
-// own command, with hooks in both profiles' settings.json; the shell block in ~/.bashrc
+// Claude Code and Codex; two Claude profiles (lib/core.js PROFILES), each resumed and forked
+// with its own command, with hooks in both profiles' settings.json, and Codex's in
+// ~/.codex/hooks.json (2026-12-16, after upstream's 0.9.1); the shell block in ~/.bashrc
 // (Herdr on Linux starts terminals as interactive, non-login bash).
 //
 // Revive's engine. The mod can't run for a terminal while the app is closed or
 // the machine is rebooting, so the work happens where the session lives:
 //
-//   revive.mjs hook               Claude Code's SessionStart and SessionEnd: remember the
-//                                 session on its terminal, or forget it
+//   revive.mjs hook               Claude Code's and Codex's SessionStart and SessionEnd:
+//                                 remember the session on its terminal, or forget it
+//   revive.mjs settle T S PID AGENT  after a SessionEnd that can't say who ended it: forget
+//                                 session S if T's shell PID outlived the agent
 //   revive.mjs check --shell PID  from the shell's rc file: print the commands that
 //                                 resume a session lost to a restart, or nothing
 //   revive.mjs failed             the resume printed by `check` gave up at once
 //   revive.mjs list [--focus T]   every remembered session, as JSON, for the panel
 //   revive.mjs resume T           resume T's session in T's shell
 //   revive.mjs auto T on|off      allow or stop automatic resume for T
-//   revive.mjs install [--no-shell]   hooks in each profile's settings.json, the block in ~/.bashrc
+//   revive.mjs install [--no-shell] [--no-codex]   hooks in each profile's settings.json and in
+//                                 ~/.codex/hooks.json, the block in ~/.bashrc
 //   revive.mjs uninstall
 //   revive.mjs doctor             what is installed, as JSON
 //
 // Hooks never fail an agent: every error is swallowed and the exit code is 0.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync, copyFileSync, mkdirSync, renameSync, realpathSync, rmSync, statSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -31,7 +35,7 @@ import {
   AGENTS, PROFILES, agentKey, agentEnv, carriedFlags, hookOwner, hookPayload, endAction, isOneShot, readRecord, labelArgs, clearArgs, resumedArgs,
   stateOf, shouldResume, resumeScript, resumeLine, shQuote, validId,
 } from "./lib/core.js";
-import { claudeDirs, findClaudeSession } from "./lib/sessions.js";
+import { claudeDirs, findClaudeSession, findCodexLog, findCodexSession } from "./lib/sessions.js";
 
 const run = promisify(execFile);
 export const ENGINE = fileURLToPath(import.meta.url);
@@ -159,8 +163,8 @@ async function hook(args = []) {
       cwd: payload.cwd || terminal.foreground?.cwd || terminal.cwd || "",
       flags: JSON.stringify(carriedFlags(key, argv)),
       env: Object.keys(env).length ? JSON.stringify(env) : null,
-      // pi keeps sessions where its flags, environment or settings say: the file it named is the one to check.
-      transcript: key === "pi" && String(payload.transcript ?? "").startsWith("/") ? payload.transcript : null,
+      // Codex's session log (its rollout file): the one a resume needs, checked before resuming.
+      transcript: key === "codex" && String(payload.transcript ?? "").startsWith("/") ? payload.transcript : null,
       shell: terminal.pid ?? "",
       since: table.get(terminal.pid)?.since ?? null,
       at: same ? rec.at ?? Date.now() : Date.now(),
@@ -181,13 +185,64 @@ async function hook(args = []) {
     // could race it and erase the new record. A signal (a crash, a kill, a
     // shutdown) reports "other": the record stays, worth bringing back. `/exit`,
     // Ctrl+C, `/logout`: the person ended it. Cursor's are in its AGENTS entry.
-    if (endAction(rec.agent, payload.reason) === "forget") await label(t, clearArgs());
+    // Codex's reasons can't tell a /quit from a signal: it is settled by whether the shell outlives it.
+    const action = endAction(rec.agent, payload.reason);
+    if (action === "forget") await label(t, clearArgs());
+    else if (action === "settle") await settleLater(t, terminal.pid, session, terminal.foreground?.pid ?? target);
   }
+}
+
+const settleMs = () => {
+  const ms = Number(process.env.REVIVE_SETTLE_MS ?? 1500);
+  return Number.isFinite(ms) && ms >= 0 ? ms : 1500;
+};
+
+/**
+ * The agent exits right after its SessionEnd and takes its hooks with it, so the wait runs in a
+ * process of its own, in a new session with no terminal: `revive.mjs settle <terminal> <session>
+ * <shell pid> <agent pid>`. With no wait (REVIVE_SETTLE_MS=0, the tests), it runs here.
+ */
+async function settleLater(t, pid, session, agentPid) {
+  const args = [t, session, String(pid ?? ""), String(agentPid ?? "")];
+  if (!settleMs()) return settle(args);
+  spawn(process.execPath, [ENGINE, "settle", ...args], { detached: true, stdio: "ignore" }).unref();
+}
+
+const isPid = (s) => /^[1-9][0-9]*$/.test(s ?? "");
+
+async function settle([t, session, pid, agentPid] = []) {
+  if (!t || !validId(session) || !isPid(pid) || !isPid(agentPid)) return;
+  if (await outlived(t, Number(pid), session, Number(agentPid))) await label(t, clearArgs());
+}
+
+const alive = (pid) => {
+  try { process.kill(pid, 0); return true; } catch (err) { return err?.code === "EPERM"; }
+};
+
+const coreUp = async () => { try { await hc(["ls", "--json"]); return true; } catch { return false; } };
+
+/**
+ * Whether the terminal outlived the agent, so the person ended it (upstream's rule, 0.9.1).
+ * A core restart or a reboot closes the terminal, which hangs up its shell, or stops the core;
+ * `/quit` leaves the shell at its prompt. After REVIVE_SETTLE_MS: the core still up, the
+ * terminal live with the same shell, the same session on record, and the agent gone from the
+ * foreground, or the same process still there (a /new: the person ended this session). Another
+ * process of that agent there may be resuming it, so it stays. Any doubt keeps it.
+ */
+async function outlived(t, pid, session, agentPid) {
+  await new Promise((resolve) => setTimeout(resolve, settleMs()));
+  if (!(await coreUp())) return false;
+  const now = await getTerminal(t).catch(() => null);
+  if (!now || now.state !== "live" || !pid || now.pid !== pid || !alive(now.pid)) return false;
+  const rec = readRecord(now.labels);
+  if (rec?.session !== session) return false;
+  return liveAgent(now) !== rec.agent || now.foreground?.pid === agentPid;
 }
 
 // ── the shell ───────────────────────────────────────────────────────────────
 
 const claudeDir = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+const codexHome = (env = process.env) => env.CODEX_HOME || join(homedir(), ".codex");
 
 /**
  * Claude Code writes a session's transcript only once it has a message, so a
@@ -199,7 +254,9 @@ const claudeDir = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(homedir()
  * pi does the same; its record names the file, which is all there is to check.
  */
 export function hasTranscript(rec) {
-  if (rec.agent === "pi") return !rec.transcript || existsSync(rec.transcript);
+  // Codex: the log on record, or the same file moved to archived_sessions. A record without
+  // one (it never sent its path) is let through: `codex resume` says so itself.
+  if (rec.agent === "codex") return !rec.transcript || findCodexLog(rec.transcript, codexHome(rec.env ?? {})) !== null;
   if (rec.agent !== "claude") return true;
   const projects = join(rec.env?.CLAUDE_CONFIG_DIR ? rec.env.CLAUDE_CONFIG_DIR : claudeDir(), "projects");
   const file = `${rec.session}.jsonl`;
@@ -246,7 +303,7 @@ const allClaudeDirs = () => claudeDirs({ ...process.env, HOME: homedir() });
  * and the fork is let through.
  */
 function forkable(rec, fgPid) {
-  if (rec.agent === "pi") return hasTranscript(rec);
+  if (rec.agent === "codex") return hasTranscript(rec);
   if (rec.agent !== "claude") return true;
   const known = rec.env?.CLAUDE_CONFIG_DIR || (fgPid && findClaudeSession(fgPid, [claudeDir()]) !== null);
   if (!known) return null;
@@ -267,7 +324,15 @@ function describe(t, since, focus, _fgSince = null) {
   };
   // A live agent nobody recorded yet (started before Revive was installed),
   // found from the files it writes (lib/sessions.js).
-  if (!rec && live && t.foreground?.pid) {
+  if (!rec && live === "codex" && t.foreground?.pid) {
+    // Codex holds its session log open: the log names the session.
+    const found = findCodexSession(t.foreground.pid);
+    if (found) {
+      entry.rec = { agent: live, session: found.session, cwd: t.foreground.cwd ?? t.cwd ?? null, flags: carriedFlags(live, t.foreground.argv), env: {}, transcript: found.transcript, shell: t.pid, auto: true };
+      entry.state = "running";
+      entry.unrecorded = true;
+    }
+  } else if (!rec && live && t.foreground?.pid) {
     const cwd = t.foreground.cwd ?? t.cwd ?? null;
     const found = findClaudeSession(t.foreground.pid, allClaudeDirs());
     if (found) {
@@ -328,7 +393,7 @@ async function auto(args) {
 
 // ── install ─────────────────────────────────────────────────────────────────
 //
-// Claude Code only. Revive's hooks go into every profile's settings.json (PROFILES:
+// Revive's hooks go into every Claude profile's settings.json (PROFILES:
 // ~/.claude and ~/.claude-<work>), each only when that folder is there, and the shell
 // block into ~/.bashrc: Herdr on Linux starts terminals as interactive bash, which reads
 // ~/.bashrc and never ~/.bash_profile (a login bash here reads ~/.bashrc through it).
@@ -343,6 +408,11 @@ const ALL_RC = () => [BASHRC(), ...[".bash_profile", ".bash_login", ".profile", 
 const BEGIN = "# >>> herdr-revive >>>";
 const END = "# <<< herdr-revive <<<";
 const EVENTS = ["SessionStart", "SessionEnd"];
+// Codex's, beside Herdr's own hook there (its group stays first, so the trust Codex keeps
+// for it by position stays good). Codex clamps a SessionEnd hook to 3 s and warns about more;
+// upstream gives each group a matcher.
+const codexHooks = () => join(codexHome(), "hooks.json");
+const CODEX_HOOKS = { matcher: true, timeouts: { SessionEnd: 3 } };
 
 const isOurs = (h) => typeof h?.command === "string" && h.command.includes("revive.mjs") && /\bhook\b/.test(h.command);
 
@@ -494,6 +564,21 @@ function install(args, remove = false) {
       notes.push(`Skipped the ${p.name} profile: ${tilde(err.path)} is not valid JSON; fix it and run ${remove ? "uninstall" : "install"} again.`);
     }
   }
+  // Codex: only when its folder is there; nothing is created for it otherwise.
+  if (!args.includes("--no-codex") && existsSync(codexHome())) {
+    const file = codexHooks();
+    if (!(remove && !readText(file).includes("revive.mjs"))) {
+      try {
+        if (saveHooks(file, (doc) => withHooks(doc, { remove, ...CODEX_HOOKS }))) {
+          changed.push(file);
+          if (!remove) notes.push("Codex asks you to trust Revive's hooks the next time it starts: say yes, or its sessions aren't remembered.");
+        }
+      } catch (err) {
+        if (!(err instanceof InvalidJson)) throw err;
+        notes.push(`Skipped Codex: ${tilde(err.path)} is not valid JSON; fix it and run ${remove ? "uninstall" : "install"} again.`);
+      }
+    }
+  }
   if (!args.includes("--no-shell")) {
     for (const rc of remove ? ALL_RC() : [BASHRC()]) {
       if (remove && !existsSync(rc)) continue;
@@ -505,10 +590,11 @@ function install(args, remove = false) {
   for (const line of notes) process.stdout.write(`${line}\n`);
 }
 
-/** What is installed: per profile true or false, or null when its folder isn't there; the shell block. */
+/** What is installed: per profile, and Codex, true or false, or null when its folder isn't there; the shell block. */
 export function doctorReport() {
   const safe = (fn) => { try { return fn(); } catch { return false; } };
   const hooks = Object.fromEntries(PROFILES.map((p) => [p.key, existsSync(profileDir(p)) ? safe(() => hasHooks(readJson(settingsOf(p)))) : null]));
+  hooks.codex = existsSync(codexHome()) ? safe(() => hasHooks(readJson(codexHooks()))) : null;
   return { engine: ENGINE, hooks, shell: readText(BASHRC()).includes(BEGIN) };
 }
 
@@ -518,6 +604,7 @@ const COMMANDS = {
   hook: { run: (a) => hook(a), quiet: true },
   check: { run: check, quiet: true },
   failed: { run: failed, quiet: true },
+  settle: { run: settle, quiet: true },
   list: { run: list },
   resume: { run: resume },
   auto: { run: auto },

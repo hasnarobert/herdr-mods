@@ -3,11 +3,11 @@
 // button in mods/tabs-run toggles it, like Files, Changes and Linear). No keys: every
 // action is a button.
 //
-// It lists every Claude Code session remembered on a terminal, each marked with its
-// profile (Personal or Work, see lib/core.js PROFILES): the focused terminal's first, with
-// Fork and Resume, then the ones that need you, then the rest. The remembering and the
-// automatic resume after a restart are done by revive.mjs, from Claude Code's hooks and
-// ~/.bashrc, so they work while this panel, and the app, are closed.
+// It lists every Claude Code and Codex session remembered on a terminal, a Claude one marked
+// with its profile (Personal or Work, see lib/core.js PROFILES): the focused terminal's first,
+// with Fork and Resume, then the ones that need you, then the rest. The remembering and the
+// automatic resume after a restart are done by revive.mjs, from Claude Code's and Codex's hooks
+// and ~/.bashrc, so they work while this panel, and the app, are closed.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -43,7 +43,7 @@ const STATE = {
   failed: { word: "Resume failed", color: (t) => t.ansi1 },
 };
 const NEEDS_YOU = new Set(["lost", "interrupted", "failed"]);
-// Claude Code writes a session down only once it has a message; until then a resume finds nothing.
+// Claude Code and Codex write a session down only once it has a message; until then a resume finds nothing.
 const NO_MESSAGE = "This session has no message yet, so there is nothing to fork. Send it one first.";
 
 async function engine(args) {
@@ -187,7 +187,7 @@ export default class Revive extends View {
       const r = await engine(["install"]);
       this.busy = false;
       this.note = r.ok ? { level: "info", text: r.out.trim() } : { level: "error", text: r.error };
-      if (r.ok) notify({ title: "Revive", body: "Installed. New Claude Code sessions are remembered from now on.", level: "success" });
+      if (r.ok) notify({ title: "Revive", body: "Installed. New Claude Code and Codex sessions are remembered from now on.", level: "success" });
       this.load(cx);
     });
   }
@@ -199,7 +199,7 @@ export default class Revive extends View {
     if (!this.focus) return quiet(t, "Click a terminal to see its session here.");
     const entry = this.current();
     if (!entry?.rec && AGENTS[entry?.live]) return this.unrecordedCard(t, entry);
-    if (!entry?.rec) return quiet(t, this.loading ? "Looking…" : "No Claude Code session in the focused terminal.");
+    if (!entry?.rec) return quiet(t, this.loading ? "Looking…" : "No Claude Code or Codex session in the focused terminal.");
     const { rec, state } = entry;
     const agent = AGENTS[rec.agent];
     const running = state === "running";
@@ -209,7 +209,7 @@ export default class Revive extends View {
     return v_flex().gap(10).p(12).rounded(10).bg(t.raised).border_1().border_color(t.border)
       .child(h_flex().gap(7).items_center()
         .child(div().flex_none().text_size(13.5).font_semibold().child(agent?.name ?? rec.agent))
-        .child(profileChip(t, profileOf(rec, home())))
+        .when(rec.agent === "claude", (el) => el.child(profileChip(t, profileOf(rec, home()))))
         .child(div().min_w(0).truncate().text_size(11).text_color(t.dim).font_family(MONO).child(shortId(rec.session)))
         .child(div().flex_1())
         .child(badge(t, state)))
@@ -228,7 +228,7 @@ export default class Revive extends View {
         .when(!entry.unrecorded, (el) => el.child(button(t, "auto-here", rec.auto ? "Auto on" : "Auto off", (_e, cx) => this.setAuto(entry, !rec.auto, cx), { kind: "ghost" })))));
   }
 
-  /** Claude Code running in the focused terminal with nothing on record, in no profile's folder either. */
+  /** Claude Code or Codex running in the focused terminal with nothing on record, and no session found from its files. */
   unrecordedCard(t, entry) {
     return v_flex().gap(8).p(12).rounded(10).bg(t.raised).border_1().border_color(t.border)
       .child(h_flex().gap(8).items_center()
@@ -250,7 +250,7 @@ export default class Revive extends View {
       .on_click(() => run("pane.focus", { terminal: entry.address }))
       .child(h_flex().gap(6).items_center()
         .child(div().flex_none().text_size(12.5).font_medium().child(AGENTS[rec.agent]?.name ?? rec.agent))
-        .child(profileChip(t, profileOf(rec, home())))
+        .when(rec.agent === "claude", (el) => el.child(profileChip(t, profileOf(rec, home()))))
         .child(div().min_w(0).truncate().text_size(10.5).text_color(t.dim).font_family(MONO).child(shortId(rec.session)))
         .child(div().flex_1())
         .child(badge(t, state)))
@@ -264,14 +264,17 @@ export default class Revive extends View {
   setupLine(t) {
     const s = this.setup;
     if (!s) return div().text_size(11).text_color(t.dim).child("Checking the setup…");
-    // A profile is listed only when its folder is there (null otherwise).
-    const profiles = PROFILES.filter((p) => s.hooks?.[p.key] !== null && s.hooks?.[p.key] !== undefined);
-    const ok = Boolean(s.shell) && profiles.every((p) => s.hooks[p.key]);
+    // A profile, and Codex, is listed only when its folder is there (null otherwise).
+    const there = (key) => s.hooks?.[key] !== null && s.hooks?.[key] !== undefined;
+    const profiles = PROFILES.filter((p) => there(p.key));
+    const codex = there("codex");
+    const ok = Boolean(s.shell) && profiles.every((p) => s.hooks[p.key]) && (!codex || s.hooks.codex);
     const part = (name, on) => h_flex().flex_none().gap(4).text_color(on ? t.muted : t.ansi1)
       .child(div().text_color(on ? t.ansi2 : t.ansi1).child(on ? "✓" : "✕"))
       .child(name);
     return h_flex().gap(10).items_center().flex_wrap().text_size(11)
       .children(profiles.map((p) => part(`${p.name} hooks`, s.hooks[p.key])))
+      .when(codex, (el) => el.child(part("Codex hooks", s.hooks.codex)))
       .child(part("shell", Boolean(s.shell)))
       .child(div().flex_1())
       .when(!ok, (el) => el.child(button(t, "install", this.busy ? "Installing…" : "Install", (_e, cx) => this.install(cx), { kind: "solid", disabled: this.busy })));

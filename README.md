@@ -58,7 +58,7 @@ short version:
 | 10 | [`pr-flow/`](pr-flow/) | **PRs** panel: your open PRs, CI, reviews, merge; a background watcher |
 | 11 | [`ci-dash/`](ci-dash/) | **CI** panel: GitHub Actions runs, filters, Investigate |
 | 12 | [`linear/`](linear/) | **Linear** panel: issues, status changes, plays |
-| 13 | [`revive/`](revive/) | **Revive** panel: resume Claude Code sessions lost to a restart |
+| 13 | [`revive/`](revive/) | **Revive** panel: resume Claude Code and Codex sessions lost to a restart |
 | 14 | [`run-scripts/`](run-scripts/) | The package.json script runner the tab bar opens |
 | 15 | [`tabs-run/`](tabs-run/) | Tab bar: panel buttons, script runner, automatic tab names, Vim tab |
 | 16 | [`herdr-spaces-navigation/`](herdr-spaces-navigation/) | Spaces sidebar: folders, and each Claude or Codex agent as a card (git, PR, CI, Linear, todos, subagents) |

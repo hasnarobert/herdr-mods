@@ -1,8 +1,8 @@
 // What Revive knows about agents, sessions and terminals, as plain functions.
 //
-// Local copy of dmazlum/herdr-revive 0.4.1, changed for one person's setup: Claude Code
-// only (Codex, pi, Droid and Cursor are taken out), and two Claude Code profiles, each
-// resumed and forked with its own command (see PROFILES).
+// Local copy of dmazlum/herdr-revive 0.4.1, changed for one person's setup: Claude Code and
+// Codex only (pi, Droid and Cursor are taken out; Codex came back 2026-12-16, after upstream's
+// 0.9.1), and two Claude Code profiles, each resumed and forked with its own command (see PROFILES).
 // Shared by the dialog (main.js) and the engine (revive.mjs), so nothing here
 // may touch herdr, node or the file system.
 //
@@ -18,10 +18,33 @@ export const KEYS = ["agent", "session", "cwd", "flags", "env", "transcript", "s
 /**
  * How an agent's SessionEnd reason is taken: "ignore" (the same process starts
  * another session at once, and its SessionStart records it), "keep" (a signal,
- * a crash: worth bringing back) or "forget" (the person ended it).
- * Claude Code's reasons, which Codex, Factory Droid and pi's extension share.
+ * a crash: worth bringing back), "forget" (the person ended it) or "settle" (the
+ * reason can't tell those apart: the engine forgets the session only if the
+ * terminal's shell is still there a moment later, see revive.mjs `settle`).
  */
 const claudeEnd = (reason) => (reason === "clear" || reason === "resume" ? "ignore" : reason === "other" ? "keep" : "forget");
+// Codex reports "other" for a /quit as for a signal (upstream, from 0.163): only its /new and
+// /resume are told apart; everything else is settled by whether the shell outlived it.
+const codexEnd = (reason) => (reason === "clear" || reason === "resume" ? "ignore" : "settle");
+
+// Codex takes options before its subcommand; their values are skipped too, so a model or
+// profile named `exec` is still an interactive launch (upstream's list, checked on 0.175).
+const CODEX_VALUE_FLAGS = new Set([
+  "-c", "--config", "--enable", "--disable", "--remote", "--remote-auth-token-env",
+  "-i", "--image", "-m", "--model", "--local-provider", "-p", "--profile",
+  "-s", "--sandbox", "-a", "--ask-for-approval", "-C", "--cd", "--add-dir", "--env",
+]);
+/** `codex exec` (`e`) and `codex review` answer and quit: no session worth keeping. */
+function codexOneShot(args) {
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (word === "--") return false;
+    if (CODEX_VALUE_FLAGS.has(word)) { i++; continue; }
+    if (word.startsWith("-")) continue;
+    return word === "exec" || word === "e" || word === "review";
+  }
+  return false;
+}
 
 /**
  * The agents Revive can bring back, one entry each:
@@ -71,6 +94,32 @@ export const AGENTS = {
       "--add-dir": 2,
       "--settings": 1,
       "--agent": 1,
+    },
+  },
+  // `codex resume [OPTIONS] [SESSION_ID]` and `codex fork [OPTIONS] [SESSION_ID]` (0.175.0).
+  // Only options both take are carried: a resume with one it doesn't know would fail.
+  codex: {
+    name: "Codex",
+    bin: "codex",
+    apps: ["codex"],
+    resume: (id, flags) => ["codex", "resume", ...flags, id],
+    fork: (id, flags) => ["codex", "fork", ...flags, id],
+    end: codexEnd,
+    env: ["CODEX_HOME"],
+    oneShot: codexOneShot,
+    carry: {
+      "--dangerously-bypass-approvals-and-sandbox": 0,
+      "--approve-for-me": 0,
+      "--search": 0,
+      "--no-daemon": 0,
+      "-m": 1,
+      "--model": 1,
+      "-s": 1,
+      "--sandbox": 1,
+      "-a": 1,
+      "--ask-for-approval": 1,
+      "-p": 1,
+      "--profile": 1,
     },
   },
 };
@@ -125,6 +174,7 @@ export function hookPayload(payload) {
 
 function payloadAgent(p) {
   const path = String(p.transcript_path ?? "");
+  if (path.includes("/.codex/") || /\/rollout-[^/]*\.jsonl$/.test(path)) return "codex";
   return path.includes("/projects/") ? "claude" : null;
 }
 
@@ -218,6 +268,12 @@ export function profileOf(rec, home = null) {
   if (!dir) return PROFILES[0];
   const h = trimSlash(home);
   return PROFILES.find((p) => h && dir === `${h}/${p.dir}`) ?? { key: "other", name: dir, dir, bin: "claude" };
+}
+
+/** What a person reads for a record: "Claude Code (Work)", "Codex". */
+export function agentName(rec, home = null) {
+  const name = AGENTS[rec?.agent]?.name ?? rec?.agent ?? "";
+  return rec?.agent === "claude" ? `${name} (${profileOf(rec, home).name})` : name;
 }
 
 /**
@@ -354,7 +410,7 @@ export function resumeLine(rec, home = null) {
 export function resumeScript(rec, engine, home = null) {
   const line = resumeLine(rec, home);
   if (!line) return "";
-  const name = `${AGENTS[rec.agent].name} (${profileOf(rec, home).name})`;
+  const name = agentName(rec, home);
   const note = `↻ Revive: resuming ${name} session ${shortId(rec.session)}. REVIVE_AUTO=0 skips this.`;
   const body = [
     `  printf '\\033[2m%s\\033[0m\\n' ${shQuote(note)}`,
