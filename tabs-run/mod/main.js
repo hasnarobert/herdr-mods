@@ -34,7 +34,10 @@
 //   (foot-left.svg, foot-right.svg: copies of sheet-tabs'); the others are plain text. "+" sits
 //   right after the last tab; the run control and the panel buttons sit at the right end.
 //   No line under the bar. It needs the layout's pane to start right under the bar (no gap) and
-//   no visible pane border; the first tab starts where the pane's rounded corner ends.
+//   no visible pane border; the first tab starts where the pane's rounded corner ends. Unlike
+//   sheet-tabs, a tab is as wide active as not (the feet hang outside it, one font weight, and
+//   one 12 px end spot: the close button on the active tab, the agent's status on the others),
+//   so the tabs stay put when another one is selected or an agent changes state.
 // Otherwise the bar is the shipped one.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, Scrollbar } from "gpui-base";
@@ -180,8 +183,9 @@ export default class Tabs extends View {
       const ink = c.active ? t.foreground : t.muted;
       const tab = h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).px(13).gap(7).rounded_t(9).items_center().flex_none().text_size(12.8)
         .text_color(ink)
-        // The active tab never changes color, so it stays one piece with the pane.
-        .when(c.active, el => el.bg(t.background).font_medium())
+        // The active tab never changes color, so it stays one piece with the pane. Same weight as
+        // the others: a bolder name would be wider, and the tabs after it would move.
+        .when(c.active, el => el.bg(t.background))
         .when(!c.active, el => el.hover(s => s.bg(t.hover)))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
@@ -193,13 +197,20 @@ export default class Tabs extends View {
         .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
           .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
         .child(div().min_w(0).max_w(190).truncate().child(c.zoomed ? `${name} Z` : name))
-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-        .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
-      // The active tab's slot has room for its feet on either side.
+        // One 12 px spot ends every tab: the close button on the active tab (its agent's status
+        // shows in the pane header right below), the agent's status on the others, else nothing.
+        // A tab's width then depends on its name alone: selecting a tab (which also turns a "done"
+        // agent idle) or an agent starting or finishing moves no tab.
+        .child(c.active
+          ? div().id(`close-${c.id}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))
+          : c.status === "working" ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
+          : div().size(12).flex_none().flex().items_center().justify_center()
+            .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status]))));
+      // The feet hang outside the tab, over the neighbours' empty padding: they take no room in
+      // the row, so tabs stay where they are when the active one changes.
       return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()
-        .when(c.active, el => el.px(9).child(tab).child(foot("left").left(0)).child(foot("right").right(0)))
-        .when(!c.active, el => el.child(tab));
+        .child(tab)
+        .when(c.active, el => el.child(foot("left").left(-9)).child(foot("right").right(-9)));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
@@ -234,10 +245,11 @@ export default class Tabs extends View {
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
       .child(div().relative().flex_initial().min_w(0).h_full()
-        .child(h_flex().id("tab-scroll").h_full().items_end().overflow_x_scroll().children(shown.map(item)))
+        // 9 px each side: room for the first and last tab's feet inside the scrolled area.
+        .child(h_flex().id("tab-scroll").h_full().px(9).items_end().overflow_x_scroll().children(shown.map(item)))
         // Over the 8 px above the tabs, so it never covers where a tab meets the pane.
         .when(shown.length > 0, el => el.child(Scrollbar.horizontal("tab-scroll").viewport_from_layout().absolute().top(0).left(0).right(0).h(7))))
-      .child(strip().ml(4)
+      .child(strip()
         .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
       .child(strip()

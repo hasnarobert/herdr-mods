@@ -31,6 +31,12 @@ Everything else is the shipped bar. My additions (all listed in the header of `m
   color on hover, so it stays one piece with the pane. This needs the layout's pane right under
   the bar with no visible border (`layout/`); the first tab starts 18 px in, where the pane's
   rounded corner (8 px margin, 10 px `corners` radius) ends.
+- **Tabs that stay put.** Unlike `sheet-tabs`, a tab is as wide active as not, so selecting
+  another tab moves nothing: the feet hang outside the tab (over the neighbours' empty
+  padding), all tabs use one font weight, and every tab ends in one 12 px spot: the close
+  button on the active tab, the agent's spinner or dot on the others, else empty. The active
+  tab's status shows in its pane header instead (`pane-header/`). Selecting a "done" tab turns
+  it idle, which would otherwise drop its dot and shift the tabs after it.
 - **The run-scripts control** left of Files (until 2026-12-16 right of +), only while the
   focused terminal is in a git repo with JavaScript projects. `run-scripts.js` is an unchanged
   copy of `run-scripts/scripts.js`.
