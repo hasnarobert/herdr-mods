@@ -60,6 +60,6 @@ titled "Review".
 
 ## Gotchas
 
-- Text fields handle Super+C/V themselves (GOTCHAS 19).
+- Text fields handle Super+C/V themselves (GOTCHAS 21).
 - Herdr refuses to create editor state during render; tests in `tests/panel-harness.mjs` behave
   like Herdr there. Keep it that way when changing the panel.

@@ -70,19 +70,26 @@ Traps found while building these mods (Herdr app 0.1.12–0.1.13, hc 0.1.18, Nov
     with no error: Herdr files its position under its place in the tree, and that place moves.
     Give it `.id(…)` and `.track_scroll(handle)`, with one `ScrollHandle.new()` kept by the view,
     never one per render.
+20. **A view's `render` has about 50 ms.** Past that, Herdr stops it part-way and shows "This
+    view could not be re-rendered; showing the last version that worked" over the view, with
+    "interrupted" under it; the next render that fits clears it. `herdr-app check` stops a render
+    the same way (a test mod: 50 ms passes, 55 ms fails), but with no spaces (item 3), so it won't
+    show what a busy setup costs. Each `spaces()`, `panes()` and `terminals()` call hands over
+    the whole list: read each once per render. The Spaces sidebar read the terminals once per agent
+    card; with 21 cards a render took 25–31 ms, and some went over.
 
 ## Desktop (Omarchy)
 
-20. **Super+C / Super+V arrive as Ctrl+Shift+C / Ctrl+Shift+V**, because Hyprland tags the
+21. **Super+C / Super+V arrive as Ctrl+Shift+C / Ctrl+Shift+V**, because Hyprland tags the
     Herdr window as a terminal, and Herdr binds those only in its `terminal` key section. Mod
     text fields that need copy and paste handle the chords themselves (`annotator`'s
     `clipboardKey`).
-21. **Super+Enter is Omarchy's terminal key**, so the mods send with Ctrl+Enter (Git's commit
+22. **Super+Enter is Omarchy's terminal key**, so the mods send with Ctrl+Enter (Git's commit
     box, PR Flow's diff comments).
-22. **Ctrl+Space reaches Herdr.** Omarchy binds CTRL+SPACE in Hyprland as non-consuming
+23. **Ctrl+Space reaches Herdr.** Omarchy binds CTRL+SPACE in Hyprland as non-consuming
     (`/usr/share/omarchy/default/hypr/bindings/input-method.lua`), so the prefix passes through
     to Herdr's chords (`keys/`).
-23. **An Omarchy update can replace `keys.json` without a word.** Omarchy ships its own Herdr
+24. **An Omarchy update can replace `keys.json` without a word.** Omarchy ships its own Herdr
     keymap (`/usr/share/omarchy/default/herdr-app/keys.json`), and `omarchy refresh herdr-app`
     copies it over yours, leaving only `keys.json.bak.<epoch>` next to it. Migration
     `1794068501` runs that refresh once, in the first `omarchy update` that carries it. On
@@ -93,12 +100,12 @@ Traps found while building these mods (Herdr app 0.1.12–0.1.13, hc 0.1.18, Nov
 
 ## Terminals and programs
 
-24. **Herdr runs a tab's argv through bash**: `exec "$shell" -lic '…; "$@"; exec "$0" -i'`. A
+25. **Herdr runs a tab's argv through bash**: `exec "$shell" -lic '…; "$@"; exec "$0" -i'`. A
     program that exits normally leaves a shell behind; Ctrl+C skips it (that is why script
     tabs close on Ctrl+C). Starting argv with `exec` makes the tab close when the program
     does (the Vim tab: `["exec", "nvim"]`). This is bash only; the fish wrapper differs.
-25. **Herdr starts programs with my login environment.** `claude` and `gh` must be on that
+26. **Herdr starts programs with my login environment.** `claude` and `gh` must be on that
     PATH (here through mise).
-26. **Idle Claude Code sessions never redraw their status line**, so mods that read it
+27. **Idle Claude Code sessions never redraw their status line**, so mods that read it
     (`usage-limits`, the Spaces cards' model row) need `statusLine.refreshInterval` set in
     both profiles.

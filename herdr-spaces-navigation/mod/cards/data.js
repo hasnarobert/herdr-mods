@@ -285,8 +285,9 @@ export class CardData {
     });
   }
 
-  /** What one card shows, from the caches (cards/card.js cardModel's `data`). */
-  dataFor(t) {
+  /** What one card shows, from the caches (cards/card.js cardModel's `data`). `ts`: the terminals
+   *  as this redraw read them (main.js render), so 20 cards don't read the whole list 20 times. */
+  dataFor(t, ts = null) {
     const git = this.gitOf(t), b = ciBranch(git);
     const branch = b ? this.gh.get(git.repo)?.branches?.[b] ?? null : null;
     const pr = prBranch(git) ? branch?.pr ?? null : null;
@@ -294,7 +295,7 @@ export class CardData {
     const s = (t.claude || t.codex) && !t.on ? this.agent.get(t.pane.terminal)?.state ?? null : null;
     const tasks = s ? s.tasks ?? (s.transcript ? this.replays.get(s.transcript)?.tasks ?? null : null) : null;
     let children = [];
-    try { children = (terminals() ?? []).filter((c) => parentOf(c) && parentOf(c) === String(t.pane.terminal)); } catch {}
+    try { children = (ts ?? terminals() ?? []).filter((c) => parentOf(c) && parentOf(c) === String(t.pane.terminal)); } catch {}
     return {
       git,
       gh: branch ? { pr, checks: branch.checks } : null,

@@ -359,3 +359,20 @@ test("the sidebar watches Claude's status-line folder, so the cards' model rows 
   await h.drain();
   assert.ok((h.state.watched ?? []).includes("/home/someone/.local/state/claude-statusline"));
 });
+
+// Herdr stops a redraw after about 50 ms (GOTCHAS: "This view could not be re-rendered ...
+// interrupted"), and each of these hands over the whole list: one redraw reads each once, where it
+// read the terminals once per card and the spaces and panes four times each.
+test("one redraw asks Herdr for its spaces, panes and terminals once each", async () => {
+  const h = setup();
+  await h.start();
+  fill(h);
+  const asked = { spaces: 0, panes: 0, terminals: 0 };
+  for (const k of Object.keys(asked)) {
+    const real = globalThis.__herdr[k];
+    globalThis.__herdr[k] = (...a) => { asked[k]++; return real(...a); };
+  }
+  h.render();
+  assert.ok(["card-tb1", "card-tb3", "card-tb4"].every((id) => h.ids().includes(id)), "three agent cards drawn");
+  assert.deepEqual(asked, { spaces: 1, panes: 1, terminals: 1 });
+});

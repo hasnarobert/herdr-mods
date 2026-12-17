@@ -51,7 +51,7 @@ Everything else is the shipped bar. My additions (all listed in the header of `m
   Names may run to 190 px (shipped: 170; I tried 280, 220 and 200).
 - **Vim** (`nvim.js`), between Review and Git: a new tab named "Vim" running nvim in the focused
   terminal's or agent's folder. Its argv is `["exec", "nvim"]`, so quitting nvim closes the tab
-  (GOTCHAS 23). The renamer never renames it, because nvim's program name stays "Neovim".
+  (GOTCHAS 25). The renamer never renames it, because nvim's program name stays "Neovim".
 
 ## Apply
 

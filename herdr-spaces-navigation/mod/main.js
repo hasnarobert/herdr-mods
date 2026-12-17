@@ -484,7 +484,7 @@ export default class Spaces extends View {
   // Every space goes in `seen` in this order, folded away (`hidden`) or not, for the keys
   // that step from space to space.
   foldered(rows, machine, t, collapsed, { guests = [], nested = false, hidden = false, seen = [] } = {}) {
-    const f = folders(machine), { list } = f, ps = panes();
+    const f = folders(machine), { list } = f, ps = this.frame.panes;
     const programs = programsByTab(ps);
     const draw = (r, away) => {
       seen.push({ id: r.w.id, shown: !away });
@@ -624,7 +624,7 @@ export default class Spaces extends View {
 
   // Spaces in Herdr's order (a drag moves them there), each with its git.
   ordered() {
-    const sp = spaces(), ps = panes();
+    const { spaces: sp, panes: ps } = this.frame;
     const ready = (w) => this.shown.has(w.id) || where(w, ps, this.git) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
     return sp.map((w, i) => ({ w, i, g: this.git[where(w, ps, this.git)] ?? null })).filter((r) => this.shown.has(r.w.id));
@@ -634,7 +634,7 @@ export default class Spaces extends View {
   machineLoading(m) {
     const layout = machines().find(k => k.name === m)?.layout;
     return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
-      || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
+      || this.frame.spaces.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
   }
 
   loadingRow(m, t, collapsed) {
@@ -677,7 +677,7 @@ export default class Spaces extends View {
   // machine a folder here takes in shows in that folder instead. `seen`
   // collects the spaces in this order (see foldered).
   grouped(t, collapsed, seen = []) {
-    const rows = this.ordered(), ps = panes();
+    const rows = this.ordered(), ps = this.frame.panes;
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name)])].sort();
     const guests = remote.map((m) => {
       const mine = rows.filter((r) => r.w.machine === m);
@@ -739,14 +739,15 @@ export default class Spaces extends View {
 
   // ---- agent cards ----
 
-  targets() {
-    return cardTargets(spaces(), panes(), terminals() ?? []);
+  // The agent tabs: from this redraw's lists (render passes this.frame), or fresh ones (the 1 s look).
+  targets({ spaces: sp = spaces(), panes: ps = panes(), terminals: ts = terminals() ?? [] } = {}) {
+    return cardTargets(sp, ps, ts);
   }
 
   // An agent tab's card. It keeps the tab row's own ways: click shows the tab, double-click
   // renames it, right-click opens its menu, and it takes part in dragging a space.
   card(target, { w, i, folder, c, name, program, shown }, t) {
-    const model = cardModel({ tab: { ...c, name }, pane: target.pane, shown, now: Date.now(), data: this.cards.dataFor(target) });
+    const model = cardModel({ tab: { ...c, name }, pane: target.pane, shown, now: Date.now(), data: this.cards.dataFor(target, this.frame.terminals) });
     const decorate = (el) => el
       .on_mouse_down("left", (e) => { if (e.click_count === 2) run("tab.rename", { id: c.id }); })
       .on_mouse_move((_e, cx) => this.aim(w, i, cx))
@@ -896,7 +897,11 @@ export default class Spaces extends View {
     if (this.editing) return this.editView(t);
     const collapsed = narrow();
     const hues = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
-    const sp = spaces();
+    // Herdr's lists, read once for the whole redraw: the parts of it below (ordered, grouped,
+    // foldered, machineLoading, card) read this.frame. Each read hands over a whole list, and Herdr
+    // stops a redraw that runs past about 50 ms (GOTCHAS); the terminals were read once per card.
+    const frame = this.frame = { spaces: spaces(), panes: panes(), terminals: terminals() ?? [] };
+    const sp = frame.spaces;
     const ids = new Set(sp.map(p => p.id));
     const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
     let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
@@ -908,11 +913,11 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
     // While a space in a folder is dragged, a place to drop it out of the folder.
-    const dragged = this.pressed !== null ? spaces()[this.pressed] : null;
-    const leaving = Boolean(dragged && folderOf(dragged, folders(dragged.machine ?? null), panes()));
+    const dragged = this.pressed !== null ? sp[this.pressed] : null;
+    const leaving = Boolean(dragged && folderOf(dragged, folders(dragged.machine ?? null), frame.panes));
     const button = (id, icon, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6)
       .hover(s => s.bg(t.hover).text_color(t.foreground)).on_click(action).child(svg(`mods/workspace-chrome/${icon}.svg`).size(14));
-    this.targetsByTab = collapsed ? new Map() : new Map(this.targets().map((x) => [x.tab.id, x]));
+    this.targetsByTab = collapsed ? new Map() : new Map(this.targets(frame).map((x) => [x.tab.id, x]));
     const seen = [], rows = this.grouped(t, collapsed, seen);
     this.seen = seen;
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
