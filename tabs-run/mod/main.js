@@ -39,6 +39,10 @@
 //   sheet-tabs, a tab is as wide active as not (the feet hang outside it, one font weight, and
 //   one 12 px end spot: the close button on the active tab, the agent's status on the others),
 //   so the tabs stay put when another one is selected or an agent changes state.
+// - dragging a tab as in a browser (drag.js, 2026-12-17): the tab follows the pointer along the
+//   bar, a tab it passes slides aside to open the gap where it will land, and on release it glides
+//   into that gap. The shipped bar only moved a tab onto the one it was released over, with
+//   nothing moving while dragging.
 // Otherwise the bar is the shipped one.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, Scrollbar } from "gpui-base";
@@ -46,6 +50,7 @@ import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layo
 import { findProjects, control } from "./run-scripts.js";
 import { nextState, NOTES_KEY } from "./tab-names.js";
 import { nvimFolder, nvimTab } from "./nvim.js";
+import { DRAG_START, dragPlan, moveArgs } from "./drag.js";
 
 // Revive's dot: the remembered Claude Code sessions that need you (lost to a restart,
 // interrupted, or a resume that failed), read from the terminals' revive.* labels the way
@@ -91,10 +96,15 @@ const runKey = () => { const { cwd, on } = where(); return JSON.stringify([cwd, 
 const TAB_HEIGHT = 34;
 // main-navigation's pane starts 8 px in from the bar's left edge, with a 10 px corner radius.
 const PANE_CORNER_END = 18;
+// How long a dropped tab glides into its place before Herdr moves it (ms).
+const SETTLE_MS = 160;
 
 export default class Tabs extends View {
   init(_props, cx) {
-    this.pressed = null;
+    // A tab pressed ({ id, x: the pointer's window x, order }), and once it moves, dragged
+    // ({ id, order, dx, phase: "drag" | "drop" | "moved" }). The tabs' widths come from layout.
+    // `epoch` renames the tabs' elements after a drag, so nothing slides back from where it was.
+    this.press = null; this.drag = null; this.widths = new Map(); this.epoch = 0;
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
     // The Tree panel (`filetree` block) became the Files panel: spaces that last showed it show Files.
     for (const id in this.panels) if (this.panels[id] === "filetree") this.panels[id] = "files";
@@ -168,18 +178,69 @@ export default class Tabs extends View {
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
+  // A pressed tab is dragged once the pointer has moved DRAG_START px along the bar.
+  dragMove(e, cx) {
+    const p = this.press;
+    if (!p) return;
+    // Let go outside the window, where no release reaches us: the tab goes back.
+    if (e.pressed_button !== "left") { this.press = null; this.settle(cx, 0); return; }
+    const dx = Math.round((e.position.x - p.x) / (settings()?.zoom ?? 1));
+    if (!this.drag) {
+      if (Math.abs(dx) < DRAG_START) return;
+      this.drag = { id: p.id, order: p.order, dx, phase: "drag" };
+    } else if (this.drag.phase !== "drag" || this.drag.dx === dx) return;
+    else this.drag.dx = dx;
+    cx.notify();
+  }
+
+  // Let go: a press that never became a drag is a click, which selects the tab.
+  release(cx) {
+    const p = this.press;
+    if (!p) return;
+    this.press = null;
+    if (this.drag) this.settle(cx, this.drag.dx);
+    else run("tab.select", { id: p.id });
+  }
+
+  // The dragged tab glides into the place it was dragged to (dx 0: back to its own), then Herdr
+  // moves it. The drag ends when Herdr's order changes (render), or after a second if it never does.
+  settle(cx, dx) {
+    const d = this.drag;
+    if (!d || d.phase !== "drag") return;
+    d.phase = "drop"; d.dx = dx;
+    cx.notify();
+    cx.timer.after(SETTLE_MS, (cx) => {
+      if (this.drag !== d) return;
+      const from = d.order.indexOf(d.id);
+      const move = moveArgs(d.order, from, dragPlan(d.order.map((id) => this.widths.get(id)), from, d.dx).target);
+      if (!move) { this.drag = null; this.epoch++; cx.notify(); return; }
+      d.phase = "moved";
+      run("tab.move", move);
+      cx.timer.after(1000, (cx) => { if (this.drag === d) { this.drag = null; this.epoch++; cx.notify(); } });
+    });
+  }
+
   render(cx) {
     this.detect(cx);
     const t = theme();
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
+    const ps = panes();
+    // A drag ends once the tabs aren't the ones it started with: Herdr moved the dropped tab, or a
+    // tab opened or closed meanwhile.
+    const order = shown.map(c => c.id);
+    if (this.drag && this.drag.order.join(" ") !== order.join(" ")) { this.drag = null; this.press = null; this.epoch++; }
+    const drag = this.drag, from = drag ? order.indexOf(drag.id) : -1;
+    const plan = drag ? dragPlan(order.map(id => this.widths.get(id)), from, drag.dx) : null;
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
     // A foot fills the corner between the active tab's side and the pane's top edge.
     const foot = side => svg(`mods/tabs-run/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(t.background);
-    const item = (c, i) => {
-      const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
+    // `carried`: the copy of a dragged tab that follows the pointer, drawn over the others, with
+    // nothing to press on it.
+    const item = (c, carried = false) => {
+      const program = ps.find(p => p.tab === c.id && p.program?.agent)?.program ?? ps.find(p => p.tab === c.id)?.program;
       const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
       const ink = c.active ? t.foreground : t.muted;
       const tab = h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).px(13).gap(7).rounded_t(9).items_center().flex_none().text_size(12.8)
@@ -187,14 +248,17 @@ export default class Tabs extends View {
         // The active tab never changes color, so it stays one piece with the pane. Same weight as
         // the others: a bolder name would be wider, and the tabs after it would move.
         .when(c.active, el => el.bg(t.background))
-        .when(!c.active, el => el.hover(s => s.bg(t.hover)))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
-        .on_mouse_up("left", () => {
-          const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
-          else run("tab.select", { id: c.id });
+        // A carried tab other than the active one has the hover color, so it reads as one piece.
+        .when(!c.active && carried, el => el.bg(t.hover))
+        .when(!c.active && !drag, el => el.hover(s => s.bg(t.hover)))
+        // A press selects on release (root's on_window_mouse_up), or drags the tab (dragMove).
+        .when(!carried, el => el.on_mouse_down("left", (e, cx) => {
+          cx.stop_propagation();
+          if (this.drag) return;
+          this.press = { id: c.id, x: e.position.x, order };
+          if (e.click_count === 2) run("tab.rename", { id: c.id });
         })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); }))
         .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
           .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
         .child(div().min_w(0).max_w(190).truncate().child(c.zoomed ? `${name} Z` : name))
@@ -202,17 +266,28 @@ export default class Tabs extends View {
         // shows in the pane header right below), the agent's status on the others, else nothing.
         // A tab's width then depends on its name alone: selecting a tab (which also turns a "done"
         // agent idle) or an agent starting or finishing moves no tab.
-        .child(c.active
+        .child(c.active && carried ? div().flex_none().text_color(t.dim).child(svg("mods/pane/close.svg").size(12))
+          : c.active
           ? div().id(`close-${c.id}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))
           : c.status === "working" ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
           : div().size(12).flex_none().flex().items_center().justify_center()
             .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status]))));
       // The feet hang outside the tab, over the neighbours' empty padding: they take no room in
       // the row, so tabs stay where they are when the active one changes.
-      return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()
+      return h_flex().id(`tab-${carried ? "carried" : "slot"}-${c.id}-${this.epoch}`).relative().h(TAB_HEIGHT).items_start().flex_none()
         .child(tab)
         .when(c.active, el => el.child(foot("left").left(-9)).child(foot("right").right(-9)));
     };
+    // While a tab is dragged (drag.js) its own place stays empty, the tabs it passed slide aside,
+    // and its carried copy, drawn last so it is over them, follows the pointer; dropped, it glides
+    // into the gap. The row's 9 px padding is where the carried copy's 0 is.
+    const slot = (c, i) => item(c)
+      .on_size_change(size => { this.widths.set(c.id, size.width); })
+      .left(plan?.shifts[i] ?? 0).spring("left", { response: 160, damping: 1 })
+      .when(i === from, el => el.opacity(0));
+    const carried = () => item(shown[from], true).absolute().bottom(0)
+      .left(9 + (drag.phase === "drag" ? plan.x : plan.slot))
+      .spring("left", { response: drag.phase === "drag" ? 40 : 140, damping: 1 });
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
@@ -243,11 +318,14 @@ export default class Tabs extends View {
     // the panel buttons at the right end, centred on the tabs.
     const strip = () => h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(3);
     return h_flex().size_full().min_w(0).pl(left).pr(10).bg(t.chrome)
-      .on_mouse_up("left", () => { this.pressed = null; })
+      // A drag keeps following the pointer off the bar, until the button is let go anywhere.
+      .on_window_mouse_move((e, cx) => this.dragMove(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => this.release(cx))
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
       .child(div().relative().flex_initial().min_w(0).h_full()
         // 9 px each side: room for the first and last tab's feet inside the scrolled area.
-        .child(h_flex().id("tab-scroll").h_full().px(9).items_end().overflow_x_scroll().children(shown.map(item)))
+        .child(h_flex().id("tab-scroll").h_full().px(9).items_end().overflow_x_scroll().children(shown.map(slot))
+          .when(from >= 0, el => el.child(carried())))
         // Over the 8 px above the tabs, so it never covers where a tab meets the pane.
         .when(shown.length > 0, el => el.child(Scrollbar.horizontal("tab-scroll").viewport_from_layout().absolute().top(0).left(0).right(0).h(7))))
       .child(strip()

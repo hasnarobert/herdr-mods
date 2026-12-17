@@ -10,7 +10,8 @@ layout's `tabs` block.
 
 **Status** — a clone of Herdr's shipped `tabs` 0.1.12, extended 2026-11-04 to 2026-11-08;
 browser-like tabs from 0.1.20's `sheet-tabs` added 2026-12-16 (herdr-app 0.1.20), seen on
-screen. Its 39 tests pass. Not yet installed on a fresh machine from this repo.
+screen; tabs dragged as in a browser 2026-12-17. Its 47 tests pass. Not yet installed on a fresh
+machine from this repo.
 
 **Depends on** — `run-scripts/` (its popup). The buttons draw icons from `filetree/`,
 `annotator/`, `git/`, `ci-dash/`, `linear/` and `revive/`, and open their layout blocks, so
@@ -37,6 +38,12 @@ Everything else is the shipped bar. My additions (all listed in the header of `m
   button on the active tab, the agent's spinner or dot on the others, else empty. The active
   tab's status shows in its pane header instead (`pane-header/`). Selecting a "done" tab turns
   it idle, which would otherwise drop its dot and shift the tabs after it.
+- **Dragging a tab where I want it** (`drag.js`, 2026-12-17). The shipped bar showed no
+  movement while I dragged, and dropped the tab in place of the one under the pointer. Now the
+  tab follows the pointer along the bar (after 5 px; less is a click, which selects it), a tab
+  it passes slides aside once its leading edge is past that tab's middle, and on release it
+  glides into the gap before Herdr moves it (`tab.move`). Let go outside the window and it
+  goes back.
 - **The run-scripts control** left of Files (until 2026-12-16 right of +), only while the
   focused terminal is in a git repo with JavaScript projects. `run-scripts.js` is an unchanged
   copy of `run-scripts/scripts.js`.
@@ -69,7 +76,7 @@ Everything else is the shipped bar. My additions (all listed in the header of `m
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/tabs-run && node --test --test-reporter=spec test/*.test.js   # 39 pass
+cd $H/mods/tabs-run && node --test --test-reporter=spec test/*.test.js   # 47 pass
 herdr-app check $H/mods/tabs-run
 jq -r '.programs.nvim.icon' $H/programs.json                            # mods/tabs-run/vim.svg
 cmp $H/mods/tabs-run/run-scripts.js $H/mods/run-scripts/scripts.js && echo same
@@ -85,7 +92,13 @@ in that order on the right, icons with no text (hovering one names it); a tab ru
 
 - `herdr-app check` loads the mod with no tabs; the renamer does nothing when there are no tabs
   at all, so a check never wipes the shared names (`tabs-run.names`).
-- Change naming rules in `tab-names.js` with a test first (`test/tab-names.test.js`).
+- Change naming rules in `tab-names.js` with a test first (`test/tab-names.test.js`), and where
+  a dragged tab lands in `drag.js` (`test/drag.test.js`).
+- A dragged tab is drawn twice: its own place, invisible, keeps the row's layout, and a copy
+  drawn last (absolute, in the scrolled row) is over the other tabs, which a mod can't
+  otherwise layer. The tabs slide with native springs on `left`; after a drag their elements
+  get new ids (`epoch`), so that springs don't animate them back from their old offsets once
+  Herdr's new order lands.
 - `node --test test/` fails on Node 22; use the glob (GOTCHAS 9).
 - The tab look assumes `layout/`'s geometry: a gap between the bar and the pane, a visible pane
   border or a different pane margin or corner radius breaks the join (`PANE_CORNER_END` in
