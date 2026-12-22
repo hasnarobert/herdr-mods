@@ -153,6 +153,19 @@ test("agent-state: the session of a pid, its task files and its subagents, in th
   assert.deepEqual(s.subs.map((x) => [x.id, x.name, x.status]), [["a1", "Explore", "working"]]);
 });
 
+test("agent-state: the record's own session, not an earlier one it lists (formerNames)", () => {
+  // As Claude writes it once a terminal's session has changed: the old session is kept, nested.
+  const p = join(root, "profile-c"), id = "caf50bee-0000-4000-8000-000000000001", old = "397c890f-0000-4000-8000-000000000002";
+  mkdirSync(join(p, "sessions"), { recursive: true });
+  writeFileSync(join(p, "sessions", "4343.json"), JSON.stringify({
+    pid: 4343, sessionId: id, cwd: "/home/r/repos/orchard", name: "Fix {it} [now]", status: "busy",
+    formerNames: [{ name: "An \"older\" one", until: 1, sessionId: old, cwd: "/home/r/old" }],
+  }));
+  const s = parseAgentState(execFileSync("sh", [AGENT_STATE, "4343", p], { encoding: "utf8" }), Date.now());
+  assert.equal(s.sessionId, id);
+  assert.equal(s.cwd, "/home/r/repos/orchard");
+});
+
 test("agent-state: no session for that pid, or a bad pid, exits 1", () => {
   assert.equal(spawnSync("sh", [AGENT_STATE, "999999", join(root, "profile-a")]).status, 1);
   assert.equal(spawnSync("sh", [AGENT_STATE, "12;rm", join(root, "profile-a")]).status, 1);

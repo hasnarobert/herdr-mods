@@ -20,10 +20,29 @@ for dir in "$@"; do
 done
 [ -n "$found" ] || exit 1
 dir=$found
-record=$(tr -d '\n' < "$dir/sessions/$pid.json")
-id=$(printf %s "$record" | sed -n 's/.*"sessionId":[[:space:]]*"\([^"]*\)".*/\1/p')
+# The record's own string fields, "key<tab>value" each. Only its top level counts: once a
+# terminal's session changes, Claude keeps the earlier ones in it (formerNames), each with its
+# own sessionId, and a plain match would take the last one.
+fields=$(tr -d '\n' < "$dir/sessions/$pid.json" | awk '{
+  n = length($0); depth = 0; key = ""
+  for (i = 1; i <= n; i++) {
+    c = substr($0, i, 1)
+    if (c == "\"") {
+      for (j = i + 1; j <= n; j++) { d = substr($0, j, 1); if (d == "\\") j++; else if (d == "\"") break }
+      s = substr($0, i + 1, j - i - 1); i = j
+      if (depth != 1) continue
+      for (k = j + 1; substr($0, k, 1) ~ /[ \t\r]/; k++) ;
+      if (substr($0, k, 1) == ":") key = s
+      else if (key != "") { print key "\t" s; key = "" }
+    } else if (c == "{" || c == "[") depth++
+    else if (c == "}" || c == "]") depth--
+    else if (c == "," && depth == 1) key = ""
+  }
+}')
+field() { printf '%s\n' "$fields" | awk -F '\t' -v k="$1" '$1 == k { print $2; exit }'; }
+id=$(field sessionId)
 case "$id" in '' | *[!0-9a-zA-Z-]*) exit 1 ;; esac
-cwd=$(printf %s "$record" | sed -n 's/.*"cwd":[[:space:]]*"\([^"]*\)".*/\1/p')
+cwd=$(field cwd)
 echo "@session $id $dir $cwd"
 
 proj=

@@ -30,7 +30,26 @@ claude() {
     [ -f "$dir/sessions/$pid.json" ] && break
   done
   [ -f "$dir/sessions/$pid.json" ] || exit 1
-  id=$(sed -n 's/.*"sessionId":"\([^"]*\)".*/\1/p' "$dir/sessions/$pid.json")
+  # The record's own sessionId. Only its top level counts: once a terminal's session changes,
+  # Claude keeps the earlier ones in it (formerNames), each with its own sessionId, and a plain
+  # match would take the last one.
+  id=$(tr -d '\n' < "$dir/sessions/$pid.json" | awk '{
+    n = length($0); depth = 0; key = ""
+    for (i = 1; i <= n; i++) {
+      c = substr($0, i, 1)
+      if (c == "\"") {
+        for (j = i + 1; j <= n; j++) { d = substr($0, j, 1); if (d == "\\") j++; else if (d == "\"") break }
+        s = substr($0, i + 1, j - i - 1); i = j
+        if (depth != 1) continue
+        for (k = j + 1; substr($0, k, 1) ~ /[ \t\r]/; k++) ;
+        if (substr($0, k, 1) == ":") key = s
+        else if (key == "sessionId") { print s; exit }
+        else key = ""
+      } else if (c == "{" || c == "[") depth++
+      else if (c == "}" || c == "]") depth--
+      else if (c == "," && depth == 1) key = ""
+    }
+  }')
   case "$id" in '' | *[!0-9a-zA-Z-]*) exit 1 ;; esac
   for file in "$dir"/projects/*/"$id".jsonl; do
     [ -f "$file" ] || exit 1

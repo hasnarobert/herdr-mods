@@ -156,6 +156,19 @@ test("session helper, claude: numbers from the main thread, not from quoted text
   assert.equal(r.stdout, `tokens=182010 calls=3 compactions=2 lastTrigger=auto lastPre=259912 lastPost=10364 config=${home}\n`, "prompts only: the trap line, a string and a text block");
 });
 
+test("session helper, claude: the record's own session, not an earlier one it lists (formerNames)", () => {
+  // As Claude writes it once a terminal's session has changed: the old session is kept, nested.
+  const home = claudeHome("claude-session.jsonl");
+  writeFileSync(join(home, "sessions", "123.json"), JSON.stringify({
+    pid: 123, sessionId: "abc-1", cwd: "/x", name: "Fix {it} [now]",
+    formerNames: [{ name: "An \"older\" one", until: 1, sessionId: "old-2" }],
+  }));
+  copyFileSync(join(HERE, "fixtures", "claude-session-compacted.jsonl"), join(home, "projects", "-some-project", "old-2.jsonl"));
+  const r = session(["claude", "123"], { CLAUDE_CONFIG_DIR: home });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^tokens=182010 /, "abc-1's numbers, not old-2's (tokens=10364)");
+});
+
 test("session helper, claude: looks in each profile it is given, and says which one runs the session", () => {
   const personal = mkdtempSync(join(tmpdir(), "ul-personal-"));
   mkdirSync(join(personal, "sessions"));

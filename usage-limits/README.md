@@ -13,7 +13,9 @@ status-line provider; the layout's `status-row`.
 adapted and restyled 2026-11-07. Captured 2026-11-10 (herdr-app 0.1.13, hc 0.1.18, Claude Code
 2.1.322); the model list kept fresher and new sessions shown at once 2026-11-11; the model in its
 colour (bar and model menu) 2026-11-12; Codex (its session and its tokens) 2026-12-16, on
-codex-cli 0.175.0 and herdr-app 0.1.20; GPT names drawn short (Sol 6.2) the same day; its 276 tests pass. Not yet installed on a fresh machine from this repo.
+codex-cli 0.175.0 and herdr-app 0.1.20; GPT names drawn short (Sol 6.2) the same day; the
+session's numbers follow its terminal's current Claude session 2026-12-22 (Claude Code
+2.1.341); its 277 tests pass. Not yet installed on a fresh machine from this repo.
 
 **Depends on** — `prerequisites/` (both Claude profiles, `claude` on the login PATH,
 `python3`), omarchy-dotfiles' `claude-statusline/` (the status line script this hooks into). For
@@ -138,7 +140,7 @@ My decisions, which the code alone doesn't explain:
 ## Verify
 
 ```bash
-cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 276 pass, ~16 s
+cd ~/.config/herdr-app/mods/usage-limits && node --test --test-reporter=spec test/*.test.js   # 277 pass, ~16 s
 herdr-app check ~/.config/herdr-app/mods/usage-limits
 . ~/.config/work-profile.env
 jq .statusLine.refreshInterval ~/.claude/settings.json ~/.claude-"$WORK_SLUG"/settings.json   # 10 and 10
@@ -170,5 +172,12 @@ in its family's colour. Don't pick an entry in a real session to test it; the te
 - The limits come from Claude Code's internal `get_usage` control request (worked on
   2.1.317–2.1.322). If an update changes it, the account shows `!` and its error instead of
   numbers.
+- Once the Claude in a terminal moves to a new session, it keeps the earlier sessions inside
+  `sessions/<pid>.json` (`formerNames`, each with its own `sessionId`). `helpers/session.sh`
+  reads only the record's top level. Before 2026-12-22 a plain `sed` took the last `sessionId`,
+  so the session's tokens, calls and compactions were the old session's.
+  `herdr-spaces-navigation/helpers/agent-state.sh` reads the record the same way: change them together.
+- Two tests pass only in the installed folder: the status line one reads
+  `~/.claude/statusline-command.sh`, and the `ui.js` one reads `../pr-flow/ui.js`.
 - `claude` must be on the **login** PATH (mise here); `HERDR_USAGE_CLAUDE_BIN` overrides it.
 - No `__pycache__` in the mod folder: it would reload the mod (GOTCHAS 10).

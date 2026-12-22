@@ -15,7 +15,8 @@ folders), with the agent cards added 2026-11-08 and later changes to 2026-11-09.
 2026-11-10 (herdr-app 0.1.13); the model row follows the status line live since 2026-11-11 and
 is in the model's colour since 2026-11-12; no space is drawn under another since 2026-12-15
 (herdr-app 0.1.20); Codex agents' model rows since 2026-12-16 (codex-cli 0.175.0); spaces as
-cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); its 120 tests pass. Not
+cards (design C2) since 2026-12-16 (herdr-app 0.1.20, seen on screen); a card follows its
+terminal's current Claude session since 2026-12-22 (Claude Code 2.1.341); its 121 tests pass. Not
 yet installed on a fresh machine from this repo.
 
 **Depends on** — `gh` and the `linear` CLI, logged in; both Claude profiles; `usage-limits/`'s
@@ -107,7 +108,7 @@ from it. No gallery mod did this. I chose the design from mockups, and these are
 
 ```bash
 H=~/.config/herdr-app
-cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 120 pass
+cd $H/mods/herdr-spaces-navigation && node --test --test-reporter=spec test/*.test.js   # 121 pass
 herdr-app check $H/mods/herdr-spaces-navigation
 grep -c 'claude-<work>' $H/mods/herdr-spaces-navigation/cards/data.js                  # 0 (names filled in)
 herdr-app status | grep errors                                                          # errors: []
@@ -128,6 +129,11 @@ through `test/harness/`.
 
 - Saving any file in the mod folder reloads it and empties its caches: wait about 10 s before
   judging the cards.
+- Once the Claude in a terminal moves to a new session, it keeps the earlier sessions inside
+  `sessions/<pid>.json` (`formerNames`, each with its own `sessionId`).
+  `helpers/agent-state.sh` reads only the record's top level. Before 2026-12-22 a plain `sed`
+  took the last `sessionId`, so the card showed the old session's model, context, tasks and
+  subagents. `usage-limits/helpers/session.sh` reads the record the same way: change them together.
 - `cards/model.js` mirrors `usage-limits/`' status parsing (Claude's and `parseCodexStatus`),
   model colours and ctx colours; change them together.
 - The header of `mod/main.js` points to `LICENSE-APACHE` and `NOTICE`, which aren't in the
